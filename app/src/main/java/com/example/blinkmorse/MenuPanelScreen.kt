@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,10 +24,12 @@ fun MenuPanelScreen(
     currentSymbols: String = "",
     isTest1Active: Boolean = false,
     characterGapMs: Long = 2500L,
+    feedbackMode: FeedbackMode = FeedbackMode.BOTH,
     thresholdInfo: String = "",
     lastAdaptation: String = "",
     currentFps: Int = 0,
     onCharacterGapChange: (Long) -> Unit = {},
+    onFeedbackModeChange: (FeedbackMode) -> Unit = {},
     onTest1Click: () -> Unit,
     onDataManagerClick: () -> Unit,
     onRecalibrateClick: () -> Unit,
@@ -39,6 +43,8 @@ fun MenuPanelScreen(
             .padding(16.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
+        val scrollState = rememberScrollState()
+
         // Floating Menu Modal Window
         Box(
             modifier = Modifier
@@ -49,6 +55,7 @@ fun MenuPanelScreen(
                 .drawCyberGrid()
                 .border(1.5.dp, SolarLine, RoundedCornerShape(24.dp))
                 .padding(24.dp)
+                .verticalScroll(scrollState)
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -223,6 +230,76 @@ fun MenuPanelScreen(
                                     Text("+", color = SolarInk, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Progressive LIS Blink Feedback Mode Setting Box
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolarDisplayBg.copy(alpha = 0.5f))
+                            .border(1.dp, SolarLine.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "BLINK FEEDBACK",
+                                    color = SolarMuted,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                )
+                                Text(
+                                    text = feedbackMode.label,
+                                    color = SolarInk,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FeedbackMode.entries.forEach { mode ->
+                                    val isSelected = (feedbackMode == mode)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (isSelected) SolarAccent else SolarKeyBg)
+                                            .border(1.dp, if (isSelected) SolarAccent else SolarLine, RoundedCornerShape(6.dp))
+                                            .clickable { onFeedbackModeChange(mode) }
+                                            .padding(vertical = 4.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            color = if (isSelected) SolarBg else SolarInk,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "80ms: DOT (C5)  •  THRESH: DASH (G5)  •  >2s: REST/CANCEL",
+                                color = SolarMuted,
+                                fontSize = 8.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
                         }
                     }
 

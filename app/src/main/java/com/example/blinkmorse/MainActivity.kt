@@ -406,6 +406,14 @@ fun BlinkMorseUI() {
     var currentFps by remember { mutableIntStateOf(0) }
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
     var characterGapMs by remember { mutableStateOf(sharedPrefs.getLong("characterGapMs", 2500L)) }
+    var feedbackMode by remember {
+        mutableStateOf(
+            FeedbackMode.fromPrefValue(
+                sharedPrefs.getString("feedbackMode", FeedbackMode.BOTH.prefValue)
+            )
+        )
+    }
+    var currentBlinkStage by remember { mutableStateOf(BlinkStage.NONE) }
     
     // Camera & Flashlight State
     var boundCamera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
@@ -415,6 +423,15 @@ fun BlinkMorseUI() {
     var isFlashing by remember { mutableStateOf(false) }
     
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
+    val blinkFeedbackManager = remember {
+        BlinkFeedbackManager(context).apply {
+            this.feedbackMode = feedbackMode
+        }
+    }
+
+    LaunchedEffect(feedbackMode) {
+        blinkFeedbackManager.feedbackMode = feedbackMode
+    }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
@@ -481,7 +498,8 @@ fun BlinkMorseUI() {
                             targetString = TEST_1_TARGET_STRING,
                             decodedString = decodedText,
                             testEndTimeMs = endTime,
-                            finalThresholdMs = adaptiveThreshold.threshold
+                            finalThresholdMs = adaptiveThreshold.threshold,
+                            feedbackMode = feedbackMode.prefValue
                         )
                         if (fileName != null) {
                             Toast.makeText(context, "Saved as $fileName", Toast.LENGTH_LONG).show()
@@ -673,6 +691,43 @@ fun BlinkMorseUI() {
                         if (isFaceDetected && ear != null) {
                             val blinkResult = blinkDetector.update(ear)
 
+                            if (blinkResult.blinkStarted) {
+                                currentBlinkStage = BlinkStage.NONE
+                            }
+
+                            // Progressive 3-stage eyes-closed feedback for LIS usability (Typing Mode only):
+                            // Stage 1 (80ms) -> Dot ready (C5)
+                            // Stage 2 (adaptive threshold) -> Dash locked (G5)
+                            // Stage 3 (>2000ms) -> Cancelled / Eyes resting safely (A4 -> E4)
+                            val holdMs = blinkResult.currentHoldDurationMs
+                            if (
+                                appState == AppState.READY_TYPING &&
+                                blinkResult.isClosed &&
+                                holdMs != null &&
+                                adaptiveThreshold.threshold > 0f
+                            ) {
+                                when {
+                                    holdMs > BlinkDetector.MAX_BLINK_DURATION_MS -> {
+                                        if (currentBlinkStage != BlinkStage.CANCELLED_REST) {
+                                            currentBlinkStage = BlinkStage.CANCELLED_REST
+                                            blinkFeedbackManager.playCancelRestFeedback()
+                                        }
+                                    }
+                                    holdMs >= adaptiveThreshold.threshold -> {
+                                        if (currentBlinkStage < BlinkStage.DASH_READY) {
+                                            currentBlinkStage = BlinkStage.DASH_READY
+                                            blinkFeedbackManager.playDashFeedback()
+                                        }
+                                    }
+                                    holdMs >= BlinkDetector.MIN_BLINK_DURATION_MS -> {
+                                        if (currentBlinkStage < BlinkStage.DOT_READY) {
+                                            currentBlinkStage = BlinkStage.DOT_READY
+                                            blinkFeedbackManager.playDotFeedback()
+                                        }
+                                    }
+                                }
+                            }
+
                             if (blinkResult.blinkEnded && blinkResult.durationMs != null) {
                                 val duration = blinkResult.durationMs
                                 lastBlinkDuration = duration
@@ -782,6 +837,7 @@ fun BlinkMorseUI() {
                                             longCenter = adaptiveThreshold.longCenter,
                                             threshold = adaptiveThreshold.threshold,
                                             characterGapMs = characterGapMs,
+                                            feedbackMode = feedbackMode.prefValue,
                                             symbol = symbol,
                                             adaptation = adaptiveThreshold.lastAdaptation,
                                             stagedSequence = seqToLog
@@ -792,13 +848,12 @@ fun BlinkMorseUI() {
                                             // (Strict Mode never enters here because it returns true)
                                             adaptiveThreshold.clearStagedBlinks()
                                         } else {
-                                            // Normal Blink -> Play Dot/Dash
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                if (symbol == ".") {
-                                                    toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
-                                                } else if (symbol == "-") {
-                                                    toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
-                                                }
+                                            // Normal cues already fired mid-blink on stage entry;
+                                            // only fire a release fallback if a frame drop skipped that stage.
+                                            if (symbol == "." && currentBlinkStage < BlinkStage.DOT_READY) {
+                                                blinkFeedbackManager.playDotFeedback()
+                                            } else if (symbol == "-" && currentBlinkStage < BlinkStage.DASH_READY) {
+                                                blinkFeedbackManager.playDashFeedback()
                                             }
                                             
                                             // Trigger Visual Flash
@@ -819,8 +874,13 @@ fun BlinkMorseUI() {
                                     }
                                 }
                             }
+
+                            if (!blinkResult.isClosed) {
+                                currentBlinkStage = BlinkStage.NONE
+                            }
                         } else {
                             blinkDetector.reset()
+                            currentBlinkStage = BlinkStage.NONE
                         }
                     }
                 }
@@ -840,6 +900,7 @@ fun BlinkMorseUI() {
             cameraExecutor.shutdown()
             morseDecoder.clear()
             toneGenerator.release()
+            blinkFeedbackManager.release()
         }
     }
 
@@ -966,6 +1027,7 @@ fun BlinkMorseUI() {
             currentSymbols = currentSymbols,
             isTest1Active = isTest1Active,
             characterGapMs = characterGapMs,
+            feedbackMode = feedbackMode,
             thresholdInfo = thresholdInfo,
             lastAdaptation = adaptiveThreshold.lastAdaptation,
             currentFps = currentFps,
@@ -973,6 +1035,11 @@ fun BlinkMorseUI() {
                 characterGapMs = newGap
                 morseDecoder.characterGapMs = newGap
                 sharedPrefs.edit().putLong("characterGapMs", newGap).apply()
+            },
+            onFeedbackModeChange = { newMode ->
+                feedbackMode = newMode
+                blinkFeedbackManager.feedbackMode = newMode
+                sharedPrefs.edit().putString("feedbackMode", newMode.prefValue).apply()
             },
             onTest1Click = {
                 currentScreen = "main"
@@ -993,7 +1060,11 @@ fun BlinkMorseUI() {
             onDataManagerClick = { showDataManagerBottomSheet(context) },
             onRecalibrateClick = {
                 isTest1Active = false
-                sharedPrefs.edit().clear().apply()
+                currentBlinkStage = BlinkStage.NONE
+                sharedPrefs.edit()
+                    .remove("shortSamples")
+                    .remove("longSamples")
+                    .apply()
                 hasSavedCalibration = false
                 adaptiveThreshold.reset()
                 shortCalibCount = 0

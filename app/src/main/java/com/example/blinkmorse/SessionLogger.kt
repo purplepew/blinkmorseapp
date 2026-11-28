@@ -19,6 +19,7 @@ data class BlinkLogEntry(
     val longCenterMs: Float,
     val thresholdMs: Float,
     val characterGapMs: Long = 2500L,
+    val feedbackMode: String = FeedbackMode.BOTH.prefValue,
     val symbol: String,
     val adaptationStatus: String,
     var stagedSequence: String,
@@ -54,6 +55,7 @@ class SessionLogger {
         longCenter: Float,
         threshold: Float,
         characterGapMs: Long = 2500L,
+        feedbackMode: String = FeedbackMode.BOTH.prefValue,
         symbol: String,
         adaptation: String,
         stagedSequence: String = ""
@@ -82,6 +84,7 @@ class SessionLogger {
             longCenterMs = longCenter,
             thresholdMs = threshold,
             characterGapMs = characterGapMs,
+            feedbackMode = feedbackMode,
             symbol = symbol,
             adaptationStatus = adaptation,
             stagedSequence = stagedSequence,
@@ -137,7 +140,8 @@ class SessionLogger {
         targetString: String,
         decodedString: String,
         testEndTimeMs: Long = 0L,
-        finalThresholdMs: Float = 0f
+        finalThresholdMs: Float = 0f,
+        feedbackMode: String = ""
     ): String? {
         if (logs.isEmpty()) return null
 
@@ -152,12 +156,12 @@ class SessionLogger {
         try {
             FileWriter(file).use { writer ->
                 // Section 1: Time-series rows
-                writer.append("BlinkIndex,TimestampMs,ElapsedTestSec,CharAttemptIndex,TargetChar,DurationMs,ShortCenterMs,LongCenterMs,ThresholdMs,CharacterGapMs,Symbol,AdaptationStatus,StagedSequence,DecodedChar,FixedSymbol,FixedDecodedChar\n")
+                writer.append("BlinkIndex,TimestampMs,ElapsedTestSec,CharAttemptIndex,TargetChar,DurationMs,ShortCenterMs,LongCenterMs,ThresholdMs,CharacterGapMs,FeedbackMode,Symbol,AdaptationStatus,StagedSequence,DecodedChar,FixedSymbol,FixedDecodedChar\n")
                 for (log in logs) {
                     writer.append("${log.blinkIndex},${log.timestampMs},${String.format(Locale.US, "%.2f", log.elapsedTestSec)},")
                     writer.append("${log.charAttemptIndex},${log.targetChar},${log.durationMs},")
                     writer.append("${String.format(Locale.US, "%.2f", log.shortCenterMs)},${String.format(Locale.US, "%.2f", log.longCenterMs)},${String.format(Locale.US, "%.2f", log.thresholdMs)},")
-                    writer.append("${log.characterGapMs},${log.symbol},${log.adaptationStatus},${log.stagedSequence},${log.decodedChar},${log.fixedSymbol},${log.fixedDecodedChar}\n")
+                    writer.append("${log.characterGapMs},${log.feedbackMode},${log.symbol},${log.adaptationStatus},${log.stagedSequence},${log.decodedChar},${log.fixedSymbol},${log.fixedDecodedChar}\n")
                 }
 
                 // Internalized Mathematical Computations
@@ -166,6 +170,9 @@ class SessionLogger {
                 val bor = totalValidBlinks.toFloat() / idealBlinks.toFloat()
 
                 val lastGap = logs.lastOrNull()?.characterGapMs ?: 2500L
+                val resolvedFeedbackMode = feedbackMode.ifEmpty {
+                    logs.lastOrNull()?.feedbackMode ?: FeedbackMode.BOTH.prefValue
+                }
                 val startMs = logs.firstOrNull()?.timestampMs ?: 0L
                 val endMs = if (testEndTimeMs > startMs) testEndTimeMs else ((logs.lastOrNull()?.timestampMs ?: startMs) + lastGap)
                 val elapsedDurationSec = if (endMs > startMs && logs.isNotEmpty()) (endMs - startMs) / 1000.0f else 0.0f
@@ -225,6 +232,8 @@ class SessionLogger {
                 writer.append("BlinkOverheadRatio,${String.format(Locale.US, "%.2f", bor)}\n")
                 writer.append("ConfiguredCharacterWindowMs,$lastGap\n")
                 writer.append("ConfiguredCharacterWindowSec,${String.format(Locale.US, "%.2f", lastGap / 1000f)}\n")
+                writer.append("ConfiguredFeedbackMode,$resolvedFeedbackMode\n")
+                writer.append("FeedbackProfile,LIS_PROGRESSIVE_3STAGE\n")
                 writer.append("InitialShortCenterMs,${String.format(Locale.US, "%.2f", initialShortCenterMs)}\n")
                 writer.append("FinalShortCenterMs,${String.format(Locale.US, "%.2f", finalShortCenterMs)}\n")
                 writer.append("InitialLongCenterMs,${String.format(Locale.US, "%.2f", initialLongCenterMs)}\n")
@@ -263,9 +272,9 @@ class SessionLogger {
         val file = File(dir, fileName)
         try {
             FileWriter(file).use { writer ->
-                writer.append("Timestamp,DurationMs,ShortCenter,LongCenter,Threshold,CharacterGapMs,Symbol,Adaptation,DecodedChar\n")
+                writer.append("Timestamp,DurationMs,ShortCenter,LongCenter,Threshold,CharacterGapMs,FeedbackMode,Symbol,Adaptation,DecodedChar\n")
                 for (log in logs) {
-                    writer.append("${log.timestampMs},${log.durationMs},${String.format(Locale.US, "%.2f", log.shortCenterMs)},${String.format(Locale.US, "%.2f", log.longCenterMs)},${String.format(Locale.US, "%.2f", log.thresholdMs)},${log.characterGapMs},${log.symbol},${log.adaptationStatus},${log.decodedChar}\n")
+                    writer.append("${log.timestampMs},${log.durationMs},${String.format(Locale.US, "%.2f", log.shortCenterMs)},${String.format(Locale.US, "%.2f", log.longCenterMs)},${String.format(Locale.US, "%.2f", log.thresholdMs)},${log.characterGapMs},${log.feedbackMode},${log.symbol},${log.adaptationStatus},${log.decodedChar}\n")
                 }
             }
             Log.d("SessionLogger", "Session exported to: ${file.absolutePath}")

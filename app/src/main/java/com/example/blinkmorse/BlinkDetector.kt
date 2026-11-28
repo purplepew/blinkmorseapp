@@ -17,7 +17,8 @@ class BlinkDetector(
         val isClosed: Boolean,
         val blinkStarted: Boolean,
         val blinkEnded: Boolean,
-        val durationMs: Long?
+        val durationMs: Long?,
+        val currentHoldDurationMs: Long? = null
     )
 
     var isClosed: Boolean = false
@@ -34,12 +35,17 @@ class BlinkDetector(
         var blinkStarted = false
         var blinkEnded = false
         var durationMs: Long? = null
+        var currentHoldDurationMs: Long? = null
 
         if (ear < threshold) {
             if (!isClosed) {
                 isClosed = true
                 blinkStartTimeMs = timestampMs
                 blinkStarted = true
+            }
+            val startTime = blinkStartTimeMs
+            if (startTime != null) {
+                currentHoldDurationMs = (timestampMs - startTime).coerceAtLeast(0L)
             }
         } else {
             if (isClosed) {
@@ -61,7 +67,8 @@ class BlinkDetector(
             isClosed = isClosed,
             blinkStarted = blinkStarted,
             blinkEnded = blinkEnded,
-            durationMs = durationMs
+            durationMs = durationMs,
+            currentHoldDurationMs = currentHoldDurationMs
         )
     }
 
