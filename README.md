@@ -1,5 +1,7 @@
 # BlinkMorse
 
+> **Development of BlinkMorse: An Android-Based Eye-Blink Communication System with Adaptive Morse Decoding**
+
 An Android assistive communication application that translates intentional eye blinks into real-time text and speech using Morse code. Built with Kotlin, Jetpack Compose, CameraX, and Google MediaPipe Face Landmarker.
 
 ## Features
@@ -62,3 +64,13 @@ app/src/main/
 2. **EAR Computation:** `EarCalculator` computes the average Eye Aspect Ratio across both eyes to detect eye closure reliably.
 3. **Blink Classification:** `BlinkDetector` measures how long the eyes remain closed, and `AdaptiveThreshold` classifies the blink as a dot (`.`) or dash (`-`) based on the user's calibrated baseline.
 4. **Character Decoding:** `MorseDecoder` buffers symbols and resolves them into letters, numbers, or actions after inter-character pauses.
+
+## Research & Proponents
+
+- **Research Title:** Development of BlinkMorse: An Android-Based Eye-Blink Communication System with Adaptive Morse Decoding
+- **Program:** Bachelor of Science in Computer Science (Undergraduate Capstone Project)
+- **Institution:** Cavite State University–CCAT Campus, Rosario, Cavite
+- **Proponents:**
+  - John Lloyd B. Montejo
+  - Rose Ann R. Regondola
+  - Roy Jhones U. Sanchez
