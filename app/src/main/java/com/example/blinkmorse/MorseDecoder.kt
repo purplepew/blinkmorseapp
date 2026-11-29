@@ -7,6 +7,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+enum class DecoderMode {
+    MAIN,
+    QUICK_RESPONSE,
+    MENU
+}
+
 class MorseDecoder(
     private val coroutineScope: CoroutineScope,
     private val onSymbolUpdated: (String) -> Unit,
@@ -16,6 +22,7 @@ class MorseDecoder(
     companion object {
         const val MORSE_CHARACTER_GAP_MS = 2500L
 
+        // Main workspace dictionary: alphanumeric characters and workspace/navigation controls only
         val MORSE_MAP = mapOf(
             ".-" to "A", "-..." to "B", "-.-." to "C", "-.." to "D", "." to "E",
             "..-." to "F", "--." to "G", "...." to "H", ".." to "I", ".---" to "J",
@@ -26,31 +33,16 @@ class MorseDecoder(
             "-----" to "0", ".----" to "1", "..---" to "2", "...--" to "3",
             "....-" to "4", "....." to "5", "-...." to "6", "--..." to "7",
             "---.." to "8", "----." to "9",
-            "---.-" to "<MENU>",    // Custom Menu command
-            "..--" to " ",          // Custom dedicated space command
-            "...-." to "<BS>",      // Custom backspace command
-            ".-.-" to "<SPEAK>",    // Custom Speak command
-            "...---" to "<CLEAR>",  // Custom Clear All Board command
-            "..-.." to "<HELP>",     // Custom Help command
-            ".--.-." to "<TEST1>",    // Custom Start/Cancel Test 1 command
-            ".-...-" to "<DATALOGS>", // Custom Data Logs command
-            "---..." to "<PAIN>",     // Pain Alert command
-            "----.." to "<REPOSITION>", // Reposition Request command
-            ".-.-.-" to "<NIGHT_CALL>", // Night Call Light command
-            "-.-.-" to "<QUICK_SOS>", // Quick SOS Message command
-            "-...-" to "<STATUS>",   // Battery & Time Status command
-            ".-.-." to "<TOGGLE_KEYPAD>", // Keypad Mode Toggle command
-            "..-.-" to "<CLOSE>",    // Close Modal command
-            "-.-.--" to "<WATER>",   // Need Water command
-            "...--." to "<TEMP>",    // Temperature Adjustment command
-            "......" to "<YES>",     // Instant Yes
-            "------" to "<NO>",      // Instant No
-            "..--.." to "<WAIT>",    // Give Me A Moment / Wait
-            "--..--" to "<PRIVACY>", // Privacy Request
-            ".-..-." to "<FAMILY>"   // Family Quick Message
+            "---.-" to "<MENU>",          // Open Menu overlay
+            "..--" to " ",                // Dedicated space command
+            "...-." to "<BS>",            // Backspace command
+            ".-.-" to "<SPEAK>",          // Speak decoded text command
+            "...---" to "<CLEAR>",        // Clear All Board command
+            "..-.." to "<HELP>",          // Open Quick Response overlay
+            ".-.-." to "<TOGGLE_KEYPAD>"  // Toggle ABC / 123 keypad
         )
 
-        // Special Quick-Response Mode dictionary used when Help Panel is open
+        // Quick-Response Mode dictionary used exclusively while Help overlay is open
         val QUICK_MODE_MAP = mapOf(
             "." to "<YES>",
             ".." to "<NO>",
@@ -61,18 +53,60 @@ class MorseDecoder(
             ".-" to "<WAIT>",
             "-." to "<PRIVACY>",
             ".--" to "<FAMILY>",
+            "-.-.-" to "<QUICK_SOS>",
             "---.-" to "<MENU>",
             "..-.." to "<HELP>",
             "..-.-" to "<CLOSE>"
         )
+
+        // Menu overlay dictionary used exclusively while Menu modal is open
+        val MENU_MODE_MAP = mapOf(
+            ".--.-." to "<TEST1>",        // Start/Cancel Testing
+            ".-...-" to "<DATALOGS>",     // Open Data Logs manager
+            "..-.." to "<HELP>",          // Switch to Quick Response overlay
+            "..-.-" to "<CLOSE>"          // Close Menu modal
+        )
+
+        val QUICK_RESPONSE_COMMANDS = setOf(
+            "<YES>",
+            "<NO>",
+            "<WATER>",
+            "<PAIN>",
+            "<REPOSITION>",
+            "<TEMP>",
+            "<WAIT>",
+            "<PRIVACY>",
+            "<FAMILY>",
+            "<QUICK_SOS>"
+        )
+
+        val MENU_ONLY_COMMANDS = setOf(
+            "<TEST1>",
+            "<DATALOGS>"
+        )
+
+        fun resolveSymbolSequence(
+            symbols: String,
+            mode: DecoderMode,
+            isStrictMode: Boolean = false
+        ): String? {
+            if (isStrictMode) {
+                return MORSE_MAP[symbols]
+            }
+            return when (mode) {
+                DecoderMode.MAIN -> MORSE_MAP[symbols]
+                DecoderMode.QUICK_RESPONSE -> QUICK_MODE_MAP[symbols]
+                DecoderMode.MENU -> MENU_MODE_MAP[symbols]
+            }
+        }
     }
 
     private var currentSymbols = ""
     val currentSequence: String get() = currentSymbols
     private var timeoutJob: Job? = null
-    
+
     var isStrictMode = false
-    var isQuickModeActive = false
+    var decoderMode: DecoderMode = DecoderMode.MAIN
     var characterGapMs: Long = MORSE_CHARACTER_GAP_MS
 
     fun addSymbol(symbol: String): Boolean {
@@ -110,15 +144,18 @@ class MorseDecoder(
 
     private fun decodeCurrent() {
         if (currentSymbols.isNotEmpty()) {
-            val decodedChar = if (isQuickModeActive) {
-                QUICK_MODE_MAP[currentSymbols] ?: MORSE_MAP[currentSymbols]
-            } else {
-                MORSE_MAP[currentSymbols]
-            }
             val seq = currentSymbols
+            val decodedChar = resolveSymbolSequence(
+                symbols = seq,
+                mode = decoderMode,
+                isStrictMode = isStrictMode
+            )
+
+            currentSymbols = ""
+            notifySymbolUpdated()
 
             if (isStrictMode) {
-                // In Strict Mode, unmapped strings OR any control prosigns (starting with '<' or equals ' ') 
+                // In Strict Mode, unmapped strings OR any control prosigns (starting with '<' or equals ' ')
                 // are illegal and result in the error token '#'
                 if (decodedChar == null || decodedChar.startsWith("<") || decodedChar == " ") {
                     Log.d("BlinkMorse", "Strict Mode Reject: '$seq' -> mapped to '$decodedChar'. Emitting '#'.")
@@ -128,18 +165,15 @@ class MorseDecoder(
                     onCharacterDecoded(decodedChar, seq, false)
                 }
             } else {
-                // Normal Mode
+                // Normal Mode (strictly scoped to the active decoderMode dictionary)
                 if (decodedChar != null) {
-                    Log.d("BlinkMorse", "Character Decoded: '$decodedChar' (from symbols: $seq)")
+                    Log.d("BlinkMorse", "Character Decoded: '$decodedChar' (from symbols: $seq, mode=$decoderMode)")
                     onCharacterDecoded(decodedChar, seq, false)
                 } else {
-                    Log.d("BlinkMorse", "Unrecognized sequence: '$seq'. Sending empty string.")
+                    Log.d("BlinkMorse", "Unrecognized sequence: '$seq' (mode=$decoderMode). Sending empty string.")
                     onCharacterDecoded("", seq, false) // Empty string signifies invalid sequence
                 }
             }
-            
-            currentSymbols = ""
-            notifySymbolUpdated()
         }
     }
 
