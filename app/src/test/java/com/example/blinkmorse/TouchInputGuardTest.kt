@@ -16,6 +16,44 @@ class TouchInputGuardTest {
     }
 
     @Test
+    fun mainGridTokensAreAllowedOnlyOnMainScreen() {
+        val mainTokens = listOf("A", "5", " ", "<BS>", "<SPEAK>", "<CLEAR>")
+        val otherScreens = listOf("help", "menu", "shortcuts", "intro")
+
+        mainTokens.forEach { token ->
+            assertTrue("$token should be allowed on main", TouchInputGuard.isTouchTokenAllowedOnScreen(token, "main"))
+            otherScreens.forEach { screen ->
+                assertFalse("$token should be blocked on $screen", TouchInputGuard.isTouchTokenAllowedOnScreen(token, screen))
+            }
+        }
+        assertFalse(TouchInputGuard.isTouchTokenAllowedOnScreen("<MENU>", "main"))
+    }
+
+    @Test
+    fun quickResponseTokensAreAllowedOnlyOnHelpScreen() {
+        val otherScreens = listOf("main", "menu", "shortcuts", "intro")
+
+        QUICK_RESPONSE_ITEMS.forEach { item ->
+            assertTrue(
+                "${item.command} should be allowed on help",
+                TouchInputGuard.isTouchTokenAllowedOnScreen(item.command, "help"),
+            )
+            otherScreens.forEach { screen ->
+                assertFalse(
+                    "${item.command} should be blocked on $screen",
+                    TouchInputGuard.isTouchTokenAllowedOnScreen(item.command, screen),
+                )
+            }
+        }
+
+        QUICK_RESPONSE_ITEMS.forEach { item ->
+            assertTrue(item.icon.isNotBlank())
+            assertTrue(item.name.isNotBlank())
+            assertTrue(item.description.isNotBlank())
+        }
+    }
+
+    @Test
     fun displayedSymbolsPreferLiveBlinkBuffer() {
         assertEquals("...", TouchInputGuard.resolveDisplayedSymbols("...", ".-"))
         assertEquals(".-", TouchInputGuard.resolveDisplayedSymbols("", ".-"))

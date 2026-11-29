@@ -446,7 +446,7 @@ fun BlinkMorseUI() {
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
     val calibrationAudioFeedback = remember { CalibrationAudioFeedback(context) }
 
-    LaunchedEffect(typingStatusHint) {
+    LaunchedEffect(typingStatusHint, clearConfirmState.armedAtMs) {
         if (typingStatusHint.isNotEmpty()) {
             val hint = typingStatusHint
             delay(if (hint == "TAP CLEAR AGAIN TO ERASE") CLEAR_CONFIRM_WINDOW_MS else 2000L)
@@ -523,6 +523,9 @@ fun BlinkMorseUI() {
         clearConfirmJob?.cancel()
         clearConfirmJob = null
         clearConfirmState = ClearConfirmState()
+        if (typingStatusHint == CLEAR_CONFIRM_HINT) {
+            typingStatusHint = ""
+        }
     }
 
     fun navigateToScreen(targetScreen: String) {
@@ -735,7 +738,10 @@ fun BlinkMorseUI() {
     }
 
     fun handleCaregiverKeyTap(decodedToken: String, morseCode: String) {
-        if (!TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active)) return
+        if (
+            !TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active) ||
+            !TouchInputGuard.isTouchTokenAllowedOnScreen(decodedToken, currentScreen)
+        ) return
 
         morseDecoderHolder[0]?.clear()
         currentSymbols = ""
@@ -748,7 +754,7 @@ fun BlinkMorseUI() {
                 clearConfirmState,
                 System.currentTimeMillis(),
             )
-            clearConfirmJob?.cancel()
+            disarmClearConfirm()
             clearConfirmState = nextState
             showTouchPreview(morseCode)
             triggerBufferFlash()
@@ -760,7 +766,7 @@ fun BlinkMorseUI() {
                         delay(CLEAR_CONFIRM_WINDOW_MS)
                         if (clearConfirmState == nextState) disarmClearConfirm()
                     }
-                    typingStatusHint = "TAP CLEAR AGAIN TO ERASE"
+                    typingStatusHint = CLEAR_CONFIRM_HINT
                 }
                 ClearTapOutcome.CONFIRMED_CLEAR -> {
                     clearConfirmJob = null
@@ -891,7 +897,6 @@ fun BlinkMorseUI() {
                             val blinkResult = blinkDetector.update(ear)
 
                             if (blinkResult.blinkStarted) {
-                                clearTouchPreview()
                                 calibrationHoldStage = CalibrationHoldStage.NONE
                                 calibrationHoldLabel = ""
                                 typingHoldStage = TypingHoldStage.NONE
@@ -988,6 +993,7 @@ fun BlinkMorseUI() {
 
                                     when (holdEvent) {
                                         TypingHoldEvent.LOCKED_DASH -> {
+                                            clearTouchPreview()
                                             calibrationAudioFeedback.playLongLock()
                                             typingHoldLabel = "DASH LOCKED — OPEN EYES"
                                         }
@@ -1006,7 +1012,7 @@ fun BlinkMorseUI() {
                                                 Log.d("BlinkMorse", "Hold >2s cancelled current blink in workspace.")
                                             }
                                         }
-                                        TypingHoldEvent.ENTERED_DELIBERATE_HOLD,
+                                        TypingHoldEvent.ENTERED_DELIBERATE_HOLD -> clearTouchPreview()
                                         TypingHoldEvent.NONE -> Unit
                                     }
                                 }
@@ -1373,7 +1379,8 @@ fun BlinkMorseUI() {
             holdFeedbackLabel = typingHoldLabel,
             statusHint = typingStatusHint,
             showCameraPreview = showCameraPreview,
-            touchInputEnabled = TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active),
+            touchInputEnabled = TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active) &&
+                currentScreen == "main",
             isClearConfirmArmed = clearConfirmState.armedAtMs != null,
             onGridKeyTap = { token, morse -> handleCaregiverKeyTap(token, morse) },
             cameraView = cameraViewComposable,
@@ -1455,7 +1462,8 @@ fun BlinkMorseUI() {
     } else if (currentScreen == "help") {
         HelpPanelScreen(
             displayedSymbols = TouchInputGuard.resolveDisplayedSymbols(currentSymbols, touchPreviewSymbols),
-            touchInputEnabled = TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active),
+            touchInputEnabled = TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active) &&
+                currentScreen == "help",
             onQuickResponseTap = { command, morse -> handleCaregiverKeyTap(command, morse) },
             onClose = { navigateToScreen("main") },
             onOpenShortcuts = { navigateToScreen("shortcuts") },

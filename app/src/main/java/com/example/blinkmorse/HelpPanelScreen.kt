@@ -98,25 +98,12 @@ fun HelpPanelScreen(
                         modifier = Modifier.padding(bottom = 10.dp),
                     )
 
-                    val quickResponseLabels = listOf(
-                        Triple("✅", "Yes", "Speak: Yes. (1 Dot)"),
-                        Triple("❌", "No", "Speak: No. (2 Dots)"),
-                        Triple("💧", "Need Water", "Speak: I need water. (1 Dash)"),
-                        Triple("⚡", "Pain Alert", "Speak: I am experiencing sharp pain. (2 Dashes)"),
-                        Triple("🔄", "Reposition Request", "Speak: Please adjust my position or bed angle."),
-                        Triple("🌡️", "Temperature", "Speak: Adjust blanket or thermostat."),
-                        Triple("⏳", "Give Me A Moment", "Speak: Thinking, please wait."),
-                        Triple("🤫", "Privacy Request", "Speak: Quiet time alone, please."),
-                        Triple("💖", "Family Message", "Speak: I love you and thank you."),
-                        Triple("🆘", "Quick SOS", "EMERGENCY HELP NEEDED! (Auto-Speak)"),
-                    )
-                    QUICK_RESPONSE_ITEMS.forEachIndexed { index, item ->
-                        val (icon, name, description) = quickResponseLabels[index]
+                    QUICK_RESPONSE_ITEMS.forEach { item ->
                         ActionCommandItem(
-                            icon = icon,
-                            name = name,
+                            icon = item.icon,
+                            name = item.name,
                             morse = item.morseCode,
-                            description = description,
+                            description = item.description,
                             enabled = touchInputEnabled,
                             onClick = { onQuickResponseTap(item.command, item.morseCode) },
                         )
