@@ -19,6 +19,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,15 +37,11 @@ fun MainPanelScreen(
     isFlashing: Boolean = false,
     holdFeedbackLabel: String = "",
     statusHint: String = "",
+    showCameraPreview: Boolean = false,
     cameraView: @Composable () -> Unit = {},
     onNavigateToHelp: () -> Unit,
     onNavigateToMenu: () -> Unit,
 ) {
-    // Hidden Camera Preview container to keep CameraX analyzer active in background
-    Box(modifier = Modifier.size(1.dp).alpha(0f)) {
-        cameraView()
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -64,11 +61,31 @@ fun MainPanelScreen(
                 .border(1.5.dp, SolarLine, RoundedCornerShape(20.dp))
                 .padding(12.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .then(
+                        if (showCameraPreview) {
+                            Modifier
+                                .padding(2.dp)
+                                .size(width = 76.dp, height = 96.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SolarKeyBg)
+                                .border(1.dp, SolarLine, RoundedCornerShape(12.dp))
+                        } else {
+                            Modifier.size(1.dp).alpha(0f)
+                        }
+                    ),
+            ) {
+                cameraView()
+            }
+
             // Top Left: Live Hold / Undo Feedback Pill
             if (holdFeedbackLabel.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(if (showCameraPreview) Alignment.TopCenter else Alignment.TopStart)
+                        .then(if (showCameraPreview) Modifier.padding(start = 84.dp, end = 140.dp) else Modifier)
                         .clip(RoundedCornerShape(10.dp))
                         .background(SolarAccent.copy(alpha = 0.18f))
                         .border(1.dp, SolarAccent, RoundedCornerShape(10.dp))
@@ -81,12 +98,15 @@ fun MainPanelScreen(
                         fontWeight = FontWeight.ExtraBold,
                         fontFamily = FontFamily.Monospace,
                         letterSpacing = 0.6.sp,
+                        maxLines = if (showCameraPreview) 1 else Int.MAX_VALUE,
+                        overflow = if (showCameraPreview) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
                 }
             } else if (statusHint.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(if (showCameraPreview) Alignment.TopCenter else Alignment.TopStart)
+                        .then(if (showCameraPreview) Modifier.padding(start = 84.dp, end = 140.dp) else Modifier)
                         .clip(RoundedCornerShape(10.dp))
                         .background(SolarKeyBg)
                         .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
@@ -98,6 +118,8 @@ fun MainPanelScreen(
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
+                        maxLines = if (showCameraPreview) 1 else Int.MAX_VALUE,
+                        overflow = if (showCameraPreview) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
                 }
             }
@@ -137,7 +159,10 @@ fun MainPanelScreen(
 
             // Center: Decoded Text (AutoScalingText)
             Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(start = if (showCameraPreview) 84.dp else 0.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (isTest1Active) {
