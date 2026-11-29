@@ -4,10 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,13 +17,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun ShortcutsPanelScreen(currentSymbols: String = "", onClose: () -> Unit) {
-    var selectedLanguage by remember { mutableStateOf<ShortcutLanguage?>(null) }
+fun ShortcutsPanelScreen(
+    currentSymbols: String = "",
+    textAssistLanguage: TextAssistLanguage = TextAssistLanguage.BOTH,
+    onClose: () -> Unit,
+) {
+    var selectedLanguage by remember(textAssistLanguage) {
+        mutableStateOf(
+            when (textAssistLanguage) {
+                TextAssistLanguage.EN -> ShortcutLanguage.EN
+                TextAssistLanguage.FIL -> ShortcutLanguage.FIL
+                TextAssistLanguage.BOTH, TextAssistLanguage.OFF -> null
+            },
+        )
+    }
     val filters = listOf(null to "ALL", ShortcutLanguage.EN to "EN", ShortcutLanguage.FIL to "FIL")
 
     BoxWithConstraints(
@@ -92,61 +105,72 @@ fun ShortcutsPanelScreen(currentSymbols: String = "", onClose: () -> Unit) {
                 }
             }
 
-            Column(
+            if (textAssistLanguage == TextAssistLanguage.OFF) {
+                Text(
+                    text = "Text Assist is OFF. Change it in Menu.",
+                    color = SolarMuted,
+                    fontSize = 9.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            LazyColumn(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 ShortcutCategory.values().forEach { category ->
                     val categoryEntries = ShortcutDictionary.entries.filter {
                         it.category == category && (selectedLanguage == null || it.language == selectedLanguage)
                     }
                     if (categoryEntries.isNotEmpty()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SolarKeyBg)
-                                .border(1.dp, SolarLine, RoundedCornerShape(12.dp))
-                                .padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                        item(key = "category-${category.name}") {
                             Text(
                                 text = category.displayTitle,
                                 color = SolarAccent2,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SolarKeyBg)
+                                    .border(1.dp, SolarLine, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                             )
-                            categoryEntries.forEach { entry ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = entry.shortcut,
-                                        color = SolarInk,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "  →  ${entry.expansion}",
-                                        color = SolarInk,
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = entry.language.name,
-                                        color = SolarMuted,
-                                        fontSize = 8.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
+                        }
+                        items(
+                            items = categoryEntries,
+                            key = { "${it.language}-${it.shortcut}" },
+                        ) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = entry.shortcut,
+                                    color = SolarInk,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.width(64.dp),
+                                )
+                                Text(
+                                    text = "→  ${entry.expansion}",
+                                    color = SolarInk,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = entry.language.name,
+                                    color = SolarMuted,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }

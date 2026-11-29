@@ -474,8 +474,15 @@ fun BlinkMorseUI() {
         )
     }
 
-    fun speakText(text: String, utteranceId: String) {
-        applyTtsLocale(tts, TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text))
+    fun speakText(
+        text: String,
+        utteranceId: String,
+        forcedLanguageTag: String? = null,
+    ) {
+        applyTtsLocale(
+            tts,
+            forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text),
+        )
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
     
@@ -637,8 +644,11 @@ fun BlinkMorseUI() {
                                 } else {
                                     lastAppliedCorrection = null
                                 }
-                                val textToSay = decodedText.ifEmpty { "No text to speak" }
-                                speakText(textToSay, "BlinkMorseTTS")
+                                if (decodedText.isEmpty()) {
+                                    speakText("No text to speak", "BlinkMorseTTS", forcedLanguageTag = "en-US")
+                                } else {
+                                    speakText(decodedText, "BlinkMorseTTS")
+                                }
                             }
                             "<CLEAR>" -> {
                                 decodedText = ""
@@ -663,59 +673,59 @@ fun BlinkMorseUI() {
                                 val sosMsg = "EMERGENCY HELP NEEDED!"
                                 decodedText += "[$sosMsg] "
                                 lastAppliedCorrection = null
-                                speakText(sosMsg, "QuickSOSTTS")
+                                speakText(sosMsg, "QuickSOSTTS", forcedLanguageTag = "en-US")
                             }
                             "<YES>" -> {
                                 decodedText += "[Yes] "
                                 lastAppliedCorrection = null
-                                speakText("Yes.", "YesTTS")
+                                speakText("Yes.", "YesTTS", forcedLanguageTag = "en-US")
                             }
                             "<NO>" -> {
                                 decodedText += "[No] "
                                 lastAppliedCorrection = null
-                                speakText("No.", "NoTTS")
+                                speakText("No.", "NoTTS", forcedLanguageTag = "en-US")
                             }
                             "<REPOSITION>" -> {
                                 val msg = "Please adjust my position or bed angle."
                                 decodedText += "[Reposition] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "RepositionTTS")
+                                speakText(msg, "RepositionTTS", forcedLanguageTag = "en-US")
                             }
                             "<PAIN>" -> {
                                 val msg = "I am experiencing sharp pain."
                                 decodedText += "[Pain Alert] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "PainTTS")
+                                speakText(msg, "PainTTS", forcedLanguageTag = "en-US")
                             }
                             "<WATER>" -> {
                                 val msg = "I need water."
                                 decodedText += "[Need Water] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "WaterTTS")
+                                speakText(msg, "WaterTTS", forcedLanguageTag = "en-US")
                             }
                             "<TEMP>" -> {
                                 val msg = "Adjust blanket or thermostat."
                                 decodedText += "[Temperature] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "TempTTS")
+                                speakText(msg, "TempTTS", forcedLanguageTag = "en-US")
                             }
                             "<WAIT>" -> {
                                 val msg = "Thinking, please wait."
                                 decodedText += "[Wait] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "WaitTTS")
+                                speakText(msg, "WaitTTS", forcedLanguageTag = "en-US")
                             }
                             "<PRIVACY>" -> {
                                 val msg = "Quiet time alone, please."
                                 decodedText += "[Privacy] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "PrivacyTTS")
+                                speakText(msg, "PrivacyTTS", forcedLanguageTag = "en-US")
                             }
                             "<FAMILY>" -> {
                                 val msg = "I love you and thank you."
                                 decodedText += "[Love/Thanks] "
                                 lastAppliedCorrection = null
-                                speakText(msg, "FamilyTTS")
+                                speakText(msg, "FamilyTTS", forcedLanguageTag = "en-US")
                             }
                             "<TOGGLE_KEYPAD>" -> {
                                 keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
@@ -1345,6 +1355,7 @@ fun BlinkMorseUI() {
     } else if (currentScreen == "shortcuts") {
         ShortcutsPanelScreen(
             currentSymbols = currentSymbols,
+            textAssistLanguage = textAssistLanguage,
             onClose = { navigateToScreen("main") },
         )
     }

@@ -43,18 +43,39 @@ class TextCorrectorTest {
 
     @Test
     fun protectsCommonWordsAndNames() {
-        listOf("PO", "KO", "MO", "NA", "PA", "SA", "NG", "OO", "NO", "OK", "SOS", "ROY", "ANA", "BEN", "ULO", "MATA")
+        listOf("PO", "KO", "MO", "NA", "PA", "SA", "NG", "OO", "NO", "OK", "SOS", "ULO", "MATA")
             .forEach { token ->
                 assertEquals("$token ", TextCorrector.processOnSpace(token, TextAssistLanguage.BOTH).updatedText)
             }
     }
 
     @Test
+    fun preservesValidEverydayWordsAndMixedAlphanumericTokens() {
+        listOf(
+            "HURTS", "BAKIT", "HOME", "HOLD", "LATE", "KAYA", "SABI", "KANIN", "DALA",
+            "ROY", "ANA", "BEN", "2ND", "ROOM2ND",
+        ).forEach { token ->
+            assertEquals("$token ", TextCorrector.processOnSpace(token, TextAssistLanguage.BOTH).updatedText)
+        }
+        assertFalse("ROY" in PROTECTED_WORDS)
+        assertFalse("ANA" in PROTECTED_WORDS)
+        assertFalse("BEN" in PROTECTED_WORDS)
+    }
+
+    @Test
     fun dictionaryKeysAreUniqueAndUnprotected() {
         assertEquals(ShortcutDictionary.entries.size, ShortcutDictionary.entries.map { it.shortcut }.toSet().size)
         assertTrue(ShortcutDictionary.entries.none { it.shortcut in ShortcutDictionary.protectedWords })
+        assertTrue(ShortcutDictionary.entries.none { it.shortcut == it.expansion })
         assertTrue(ShortcutDictionary.entries.count { it.language == ShortcutLanguage.EN } >= 50)
         assertTrue(ShortcutDictionary.entries.count { it.language == ShortcutLanguage.FIL } >= 50)
+        ShortcutDictionary.entries.forEach { entry ->
+            entry.expansion.split(' ').forEach { word ->
+                val vocabulary = if (entry.language == ShortcutLanguage.EN) EN_WORDS else FIL_WORDS
+                assertTrue("$word from ${entry.shortcut} missing from $vocabulary", word in vocabulary)
+            }
+        }
+        assertEquals("ITCHY ", TextCorrector.processOnSpace("ITCH", TextAssistLanguage.EN).updatedText)
     }
 
     @Test
@@ -90,6 +111,7 @@ class TextCorrectorTest {
         assertEquals("en-US", TextCorrector.resolveTtsLanguageTag(TextAssistLanguage.OFF, "tubig"))
         assertEquals("fil-PH", TextCorrector.resolveTtsLanguageTag(TextAssistLanguage.FIL, "water"))
         assertEquals("fil-PH", TextCorrector.resolveTtsLanguageTag(TextAssistLanguage.BOTH, "KAILANGAN TUBIG"))
+        assertEquals("fil-PH", TextCorrector.resolveTtsLanguageTag(TextAssistLanguage.BOTH, "ATE UPO NA"))
         assertEquals("en-US", TextCorrector.resolveTtsLanguageTag(TextAssistLanguage.BOTH, "I NEED WATER"))
     }
 

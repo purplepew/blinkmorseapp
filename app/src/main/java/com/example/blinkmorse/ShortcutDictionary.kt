@@ -55,6 +55,7 @@ object ShortcutDictionary {
         """)
         add(ShortcutLanguage.FIL, ShortcutCategory.NEEDS, """
             TBG=TUBIG
+            TUBG=TUBIG
             GTM=GUTOM
             UHW=UHAW
             GMT=GAMOT
@@ -84,7 +85,7 @@ object ShortcutDictionary {
             EYS=EYES
             CLD=COLD
             HT=HOT
-            ITCHY=ITCHY
+            ITCH=ITCHY
             TRD=TIRED
             SLP=SLEEP
             SLPY=SLEEPY
@@ -262,7 +263,7 @@ object ShortcutDictionary {
         "CAN", "DAY", "EAT", "EYE", "FAN", "HOT", "ILL", "LEG", "LOW", "MOM", "DAD",
         "NOW", "OFF", "OLD", "ONE", "OUT", "PEE", "PUT", "RED", "RUN", "SAD", "SAY",
         "SEE", "SIT", "TEA", "THE", "TOO", "TRY", "TWO", "USE", "WAY", "WET", "WHO",
-        "WHY", "CR", "ROY", "ANA", "BEN"
+        "WHY", "CR"
     )
 
     val EN_WORDS: Set<String> = setOf(
@@ -277,11 +278,16 @@ object ShortcutDictionary {
         "OKAY", "WANT", "HAVE", "CANT", "DONT", "KNOW", "THINK", "FEEL", "HAPPY", "SAD",
         "SCARED", "WORRIED", "MORE", "LESS", "STOP", "START", "OPEN", "CLOSE", "CHECK",
         "SHOW", "WATCH", "MUSIC", "PRAY", "TODAY", "TOMORROW", "MESSAGE", "TEXT",
-        "BECAUSE", "ABOUT", "WITH", "FROM", "BETTER", "WORSE", "WATER", "NEED", "PLEASE"
-    )
+        "BECAUSE", "ABOUT", "WITH", "FROM", "BETTER", "WORSE",
+        "HOME", "HOLD", "LATE", "DONE", "FINE", "HAND", "ARM", "FOOT", "FEET", "DOOR",
+        "ROOM", "TIME", "NAME", "LONG", "FAST", "SLOW", "WARM", "COOL", "LOUD", "SOFT",
+        "FULL", "EMPTY"
+    ) + entries
+        .filter { it.language == ShortcutLanguage.EN }
+        .flatMap { it.expansion.split(' ') }
 
     val FIL_WORDS: Set<String> = setOf(
-        "PO", "OPO", "OO", "HINDI", "HINDI", "AKO", "IKAW", "SIYA", "KAMI", "TAYO",
+        "PO", "OPO", "OO", "HINDI", "AKO", "IKAW", "SIYA", "KAMI", "TAYO",
         "KAYO", "SILA", "ITO", "YAN", "YUN", "ANG", "MGA", "KITA", "LANG", "MUNA",
         "SANA", "PALA", "TUBIG", "GUTOM", "UHAW", "GAMOT", "BANYO", "KUMOT", "UNAN",
         "HIGA", "INOM", "KAILANGAN", "PAWIS", "BIHIS", "LAMPIN", "HANGIN", "KAIN",
@@ -294,8 +300,18 @@ object ShortcutDictionary {
         "PWEDE", "DAPAT", "ALAM", "ISIP", "RAMDAM", "MASAYA", "MALUNGKOT", "TAKOT",
         "KABA", "DAGDAG", "BAWAS", "TIGIL", "SIMULA", "BUKSAN", "SARA", "TINGNAN",
         "NOOD", "DASAL", "KAHAPON", "KASI", "PARA", "KASAMA", "MABUTI", "MALALA",
-        "SOBRA", "KONTI", "WALA", "MERON", "ASAAN", "ULO"
-    )
+        "SOBRA", "KONTI", "WALA", "MERON", "ASAAN", "ULO",
+        "BAKIT", "KAYA", "SABI", "KANIN", "DALA", "ANO", "SINO", "SAAN", "KAILAN",
+        "PAANO", "NAIS", "TUBO", "SIRA", "HAPON", "TANGHALI"
+    ) + protectedWords.filter {
+        it in setOf(
+            "KO", "MO", "KA", "NA", "PA", "SA", "NG", "BA", "AY", "AT", "SI", "NI",
+            "DI", "DIN", "RIN", "RAW", "DAW", "MAN", "MAY", "MATA", "UPO", "PAA",
+            "ATE", "KUYA", "MAMA", "PAPA", "LOLA", "LOLO", "TITA", "TITO"
+        )
+    } + entries
+        .filter { it.language == ShortcutLanguage.FIL }
+        .flatMap { it.expansion.split(' ') }
 }
 
 val PROTECTED_WORDS: Set<String> get() = ShortcutDictionary.protectedWords

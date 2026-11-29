@@ -47,8 +47,8 @@ object TextCorrector {
         if (language == TextAssistLanguage.OFF) {
             return TextCorrectionResult(currentText + if (appendSpace) " " else "", null)
         }
-        val tokenMatch = Regex("[A-Za-z]+$").find(currentText)
-        val token = tokenMatch?.value ?: return TextCorrectionResult(
+        val tokenMatch = Regex("(?:^|\\s)([A-Za-z]+)$").find(currentText)
+        val token = tokenMatch?.groupValues?.get(1) ?: return TextCorrectionResult(
             currentText + if (appendSpace) " " else "",
             null,
         )
@@ -164,7 +164,7 @@ object TextCorrector {
                 val substitution = when {
                     first[i - 1] == second[j - 1] -> 0.0
                     isMorseNeighbor(first[i - 1], second[j - 1]) -> 0.6
-                    else -> 1.0
+                    else -> 1.2
                 }
                 if (substitution == 0.0) lastMatchingColumn = j
                 distance[i + 1][j + 1] = minOf(
