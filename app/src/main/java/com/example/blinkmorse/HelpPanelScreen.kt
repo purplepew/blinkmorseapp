@@ -21,7 +21,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun HelpPanelScreen(currentSymbols: String = "", onClose: () -> Unit) {
+fun HelpPanelScreen(
+    currentSymbols: String = "",
+    onClose: () -> Unit,
+    onOpenShortcuts: () -> Unit,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -163,6 +167,25 @@ fun HelpPanelScreen(currentSymbols: String = "", onClose: () -> Unit) {
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SolarKeyBg)
+                        .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
+                        .clickable { onOpenShortcuts() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = "VIEW WORD SHORTCUTS",
+                        color = SolarAccent2,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Close Button
                 Row(

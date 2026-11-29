@@ -10,7 +10,8 @@ import kotlinx.coroutines.launch
 enum class DecoderMode {
     MAIN,
     QUICK_RESPONSE,
-    MENU
+    MENU,
+    SHORTCUTS
 }
 
 class MorseDecoder(
@@ -67,6 +68,12 @@ class MorseDecoder(
             "..-.-" to "<CLOSE>"          // Close Menu modal
         )
 
+        val SHORTCUTS_MODE_MAP = mapOf(
+            "..-.-" to "<CLOSE>",
+            "---.-" to "<MENU>",
+            "..-.." to "<HELP>",
+        )
+
         val QUICK_RESPONSE_COMMANDS = setOf(
             "<YES>",
             "<NO>",
@@ -97,6 +104,7 @@ class MorseDecoder(
                 DecoderMode.MAIN -> MORSE_MAP[symbols]
                 DecoderMode.QUICK_RESPONSE -> QUICK_MODE_MAP[symbols]
                 DecoderMode.MENU -> MENU_MODE_MAP[symbols]
+                DecoderMode.SHORTCUTS -> SHORTCUTS_MODE_MAP[symbols]
             }
         }
     }

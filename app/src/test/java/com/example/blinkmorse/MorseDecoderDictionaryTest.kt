@@ -102,6 +102,19 @@ class MorseDecoderDictionaryTest {
     }
 
     @Test
+    fun shortcutsOverlayResolvesOnlyCloseMenuAndHelpCommands() {
+        assertEquals("<CLOSE>", MorseDecoder.resolveSymbolSequence("..-.-", DecoderMode.SHORTCUTS))
+        assertEquals("<MENU>", MorseDecoder.resolveSymbolSequence("---.-", DecoderMode.SHORTCUTS))
+        assertEquals("<HELP>", MorseDecoder.resolveSymbolSequence("..-..", DecoderMode.SHORTCUTS))
+        listOf(".", "-", "..", "--", ".-..", "..--", "...-.").forEach { sequence ->
+            assertNull(
+                "Sequence '$sequence' should not resolve in DecoderMode.SHORTCUTS",
+                MorseDecoder.resolveSymbolSequence(sequence, DecoderMode.SHORTCUTS),
+            )
+        }
+    }
+
+    @Test
     fun mainWorkspaceStillResolvesStandardAlphabetNumbersAndCoreControls() {
         assertEquals("E", MorseDecoder.resolveSymbolSequence(".", DecoderMode.MAIN))
         assertEquals("T", MorseDecoder.resolveSymbolSequence("-", DecoderMode.MAIN))
