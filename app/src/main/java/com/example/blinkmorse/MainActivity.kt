@@ -383,6 +383,13 @@ fun BlinkMorseUI() {
     var longCalibCount by remember { mutableIntStateOf(if (hasCalibration) 10 else 0) }
     var consecutiveLongBlinks by remember { mutableIntStateOf(0) }
 
+    // Calibration dead-zone, gated audio, and hands-free undo state
+    var calibrationHoldStage by remember { mutableStateOf(CalibrationHoldStage.NONE) }
+    var shortSampleDurations by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var longSampleDurations by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var calibrationStatusHint by remember { mutableStateOf("") }
+    var calibrationHoldLabel by remember { mutableStateOf("") }
+
     var currentSymbols by remember { mutableStateOf("") }
     var decodedText by remember { mutableStateOf("") }
     var thresholdInfo by remember {
@@ -414,6 +421,7 @@ fun BlinkMorseUI() {
     var isFlashing by remember { mutableStateOf(false) }
     
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
+    val calibrationAudioFeedback = remember { CalibrationAudioFeedback(context) }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
@@ -692,96 +700,203 @@ fun BlinkMorseUI() {
                         if (isFaceDetected && ear != null) {
                             val blinkResult = blinkDetector.update(ear)
 
+                            if (blinkResult.blinkStarted) {
+                                calibrationHoldStage = CalibrationHoldStage.NONE
+                                calibrationHoldLabel = ""
+                            }
+
+                            // Live eyes-closed calibration guidance:
+                            // - 0..189 ms: silent dead-zone (involuntary blinks pass silently)
+                            // - >=350 ms during CALIBRATING_LONG: deep low tone locks in a valid dash
+                            // - >2000 ms during calibration: descending chime + hands-free undo of last sample
+                            val holdMs = blinkResult.currentHoldDurationMs
+                            if (blinkResult.isClosed && holdMs != null &&
+                                (appState == AppState.CALIBRATING_SHORT || appState == AppState.CALIBRATING_LONG)
+                            ) {
+                                val (nextStage, holdEvent) = CalibrationGuard.evaluateHoldStage(
+                                    appState = appState,
+                                    holdDurationMs = holdMs,
+                                    currentStage = calibrationHoldStage
+                                )
+                                calibrationHoldStage = nextStage
+
+                                when (holdEvent) {
+                                    CalibrationHoldEvent.LOCKED_LONG -> {
+                                        calibrationAudioFeedback.playLongLock()
+                                        calibrationHoldLabel = "DASH LOCKED — OPEN EYES"
+                                    }
+                                    CalibrationHoldEvent.TRIGGER_UNDO -> {
+                                        calibrationAudioFeedback.playUndoChime()
+                                        if (appState == AppState.CALIBRATING_SHORT) {
+                                            val removed = adaptiveThreshold.popLastShortSample()
+                                            if (removed != null) {
+                                                shortCalibCount = (shortCalibCount - 1).coerceAtLeast(0)
+                                                if (currentSymbols.isNotEmpty()) {
+                                                    currentSymbols = currentSymbols.dropLast(1)
+                                                }
+                                                if (shortSampleDurations.isNotEmpty()) {
+                                                    shortSampleDurations = shortSampleDurations.dropLast(1)
+                                                }
+                                                calibrationHoldLabel = "UNDID LAST SHORT (${removed.toLong()}ms)"
+                                                calibrationStatusHint = "Undid short blink (${removed.toLong()}ms)"
+                                                updateUIState(
+                                                    AppState.CALIBRATING_SHORT,
+                                                    "Perform 10 short blinks (dots) [$shortCalibCount/10]"
+                                                )
+                                                Log.d("BlinkMorse", "Hands-free undo popped short sample: ${removed.toLong()} ms")
+                                            } else {
+                                                calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
+                                                calibrationStatusHint = "Rest hold — no short blinks to undo"
+                                            }
+                                        } else if (appState == AppState.CALIBRATING_LONG) {
+                                            val removed = adaptiveThreshold.popLastLongSample()
+                                            if (removed != null) {
+                                                longCalibCount = (longCalibCount - 1).coerceAtLeast(0)
+                                                if (currentSymbols.isNotEmpty()) {
+                                                    currentSymbols = currentSymbols.dropLast(1)
+                                                }
+                                                if (longSampleDurations.isNotEmpty()) {
+                                                    longSampleDurations = longSampleDurations.dropLast(1)
+                                                }
+                                                calibrationHoldLabel = "UNDID LAST LONG (${removed.toLong()}ms)"
+                                                calibrationStatusHint = "Undid long blink (${removed.toLong()}ms)"
+                                                updateUIState(
+                                                    AppState.CALIBRATING_LONG,
+                                                    "Now perform 10 long blinks (dashes) [$longCalibCount/10]"
+                                                )
+                                                Log.d("BlinkMorse", "Hands-free undo popped long sample: ${removed.toLong()} ms")
+                                            } else {
+                                                calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
+                                                calibrationStatusHint = "Rest hold — no long blinks to undo"
+                                            }
+                                        }
+                                    }
+                                    CalibrationHoldEvent.NONE -> Unit
+                                }
+                            }
+
                             if (blinkResult.blinkEnded && blinkResult.durationMs != null) {
                                 val duration = blinkResult.durationMs
                                 lastBlinkDuration = duration
 
                                 when (appState) {
                                     AppState.CALIBRATING_SHORT -> {
-                                        if (duration < 350) {
-                                            adaptiveThreshold.seedShortSample(duration.toFloat())
-                                            shortCalibCount++
-                                            currentSymbols += "." // Accumulate short blinks in live buffer
-                                            sessionLogger.logBlink(
-                                                durationMs = duration,
-                                                shortCenter = adaptiveThreshold.shortCenter,
-                                                longCenter = adaptiveThreshold.longCenter,
-                                                threshold = adaptiveThreshold.threshold,
-                                                symbol = ".",
-                                                adaptation = "calibration_short"
-                                            )
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
+                                        when (CalibrationGuard.classifyCalibrationRelease(appState, duration)) {
+                                            CalibrationReleaseOutcome.IGNORED_DEAD_ZONE -> {
+                                                // Involuntary blink (<190 ms): pass silently with no sound or sample
+                                                Log.d(
+                                                    "BlinkMorse",
+                                                    "Ignored involuntary blink in dead-zone during short calibration: $duration ms"
+                                                )
                                             }
-                                            updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [$shortCalibCount/10]")
-                                            
-                                            // Trigger Visual Flash
-                                            isFlashing = true
-                                            coroutineScope.launch {
-                                                delay(150)
-                                                isFlashing = false
+                                            CalibrationReleaseOutcome.ACCEPTED_SHORT -> {
+                                                adaptiveThreshold.seedShortSample(duration.toFloat())
+                                                shortCalibCount++
+                                                shortSampleDurations = shortSampleDurations + duration
+                                                currentSymbols += "." // Accumulate short blinks in live buffer
+                                                calibrationStatusHint = ""
+                                                sessionLogger.logBlink(
+                                                    durationMs = duration,
+                                                    shortCenter = adaptiveThreshold.shortCenter,
+                                                    longCenter = adaptiveThreshold.longCenter,
+                                                    threshold = adaptiveThreshold.threshold,
+                                                    symbol = ".",
+                                                    adaptation = "calibration_short"
+                                                )
+                                                calibrationAudioFeedback.playShortConfirm()
+                                                updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [$shortCalibCount/10]")
+
+                                                // Trigger Visual Flash
+                                                isFlashing = true
+                                                coroutineScope.launch {
+                                                    delay(150)
+                                                    isFlashing = false
+                                                }
+
+                                                if (shortCalibCount >= 10) {
+                                                    currentSymbols = "" // Clear for next phase
+                                                    calibrationStatusHint = ""
+                                                    updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [0/10]")
+                                                }
                                             }
-                                            
-                                            if (shortCalibCount >= 10) {
-                                                currentSymbols = "" // Clear for next phase
-                                                updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [0/10]")
+                                            CalibrationReleaseOutcome.REJECTED_TOO_LONG_FOR_SHORT -> {
+                                                // Too long for a short blink! Reject & warn
+                                                calibrationAudioFeedback.playRejectWarning()
+                                                calibrationStatusHint = "Too long for dot (${duration}ms) — blink quicker"
+                                                Log.d("BlinkMorse", "Rejected blink during short calibration: duration $duration ms >= ${CalibrationGuard.LONG_BLINK_THRESHOLD_MS} ms")
                                             }
-                                        } else {
-                                            // Too long for a short blink! Reject & warn
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                toneGenerator.startTone(ToneGenerator.TONE_CDMA_SOFT_ERROR_LITE, 200)
-                                            }
-                                            Log.d("BlinkMorse", "Rejected blink during short calibration: duration $duration ms >= 350 ms")
+                                            else -> Unit
                                         }
                                     }
                                     AppState.CALIBRATING_LONG -> {
-                                        if (duration >= 350) {
-                                            adaptiveThreshold.seedLongSample(duration.toFloat())
-                                            longCalibCount++
-                                            currentSymbols += "-" // Accumulate long blinks in live buffer
-                                            sessionLogger.logBlink(
-                                                durationMs = duration,
-                                                shortCenter = adaptiveThreshold.shortCenter,
-                                                longCenter = adaptiveThreshold.longCenter,
-                                                threshold = adaptiveThreshold.threshold,
-                                                symbol = "-",
-                                                adaptation = "calibration_long"
-                                            )
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
+                                        when (CalibrationGuard.classifyCalibrationRelease(appState, duration)) {
+                                            CalibrationReleaseOutcome.IGNORED_DEAD_ZONE -> {
+                                                // Involuntary blink (<190 ms): pass silently with no sound or sample
+                                                Log.d(
+                                                    "BlinkMorse",
+                                                    "Ignored involuntary blink in dead-zone during long calibration: $duration ms"
+                                                )
                                             }
-                                            updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [$longCalibCount/10]")
-                                            
-                                            // Trigger Visual Flash
-                                            isFlashing = true
-                                            coroutineScope.launch {
-                                                delay(150)
-                                                isFlashing = false
-                                            }
-                                            
-                                            if (longCalibCount >= 10) {
-                                                currentSymbols = "" // Clear for typing phase
-                                                if (adaptiveThreshold.hasValidCalibration()) {
-                                                    adaptiveThreshold.saveToPreferences(sharedPrefs)
-                                                    hasSavedCalibration = true
-                                                    val prompt = if (isTest1Active) "TEST 1: Spell 'SOS' 15x (No spaces)" else "Typing Mode"
-                                                    updateUIState(AppState.READY_TYPING, prompt)
-                                                    coroutineScope.launch(Dispatchers.Default) {
-                                                        toneGenerator.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 300)
-                                                    }
-                                                } else {
-                                                    updateUIState(AppState.CALIBRATION_FAILED, "Calibration Failed: Blinks not distinct enough. Please Recalibrate.")
-                                                    coroutineScope.launch(Dispatchers.Default) {
-                                                        toneGenerator.startTone(ToneGenerator.TONE_PROP_NACK, 300)
+                                            CalibrationReleaseOutcome.ACCEPTED_LONG -> {
+                                                adaptiveThreshold.seedLongSample(duration.toFloat())
+                                                longCalibCount++
+                                                longSampleDurations = longSampleDurations + duration
+                                                currentSymbols += "-" // Accumulate long blinks in live buffer
+                                                calibrationStatusHint = ""
+                                                sessionLogger.logBlink(
+                                                    durationMs = duration,
+                                                    shortCenter = adaptiveThreshold.shortCenter,
+                                                    longCenter = adaptiveThreshold.longCenter,
+                                                    threshold = adaptiveThreshold.threshold,
+                                                    symbol = "-",
+                                                    adaptation = "calibration_long"
+                                                )
+                                                // Mid-hold lock tone already fired at >=350 ms; play fallback only if frame drop skipped it
+                                                if (calibrationHoldStage != CalibrationHoldStage.LONG_LOCKED) {
+                                                    calibrationAudioFeedback.playLongLock()
+                                                }
+                                                updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [$longCalibCount/10]")
+
+                                                // Trigger Visual Flash
+                                                isFlashing = true
+                                                coroutineScope.launch {
+                                                    delay(150)
+                                                    isFlashing = false
+                                                }
+
+                                                if (longCalibCount >= 10) {
+                                                    currentSymbols = "" // Clear for typing phase
+                                                    calibrationStatusHint = ""
+                                                    if (adaptiveThreshold.hasValidCalibration()) {
+                                                        adaptiveThreshold.saveToPreferences(sharedPrefs)
+                                                        hasSavedCalibration = true
+                                                        thresholdInfo = String.format(
+                                                            Locale.US,
+                                                            "Threshold: %.0f ms | Short: %.0f ms | Long: %.0f ms",
+                                                            adaptiveThreshold.threshold,
+                                                            adaptiveThreshold.shortCenter,
+                                                            adaptiveThreshold.longCenter
+                                                        )
+                                                        val prompt = if (isTest1Active) "TEST 1: Spell 'SOS' 15x (No spaces)" else "Typing Mode"
+                                                        updateUIState(AppState.READY_TYPING, prompt)
+                                                        coroutineScope.launch(Dispatchers.Default) {
+                                                            toneGenerator.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 300)
+                                                        }
+                                                    } else {
+                                                        updateUIState(AppState.CALIBRATION_FAILED, "Calibration Failed: Blinks not distinct enough. Please Recalibrate.")
+                                                        coroutineScope.launch(Dispatchers.Default) {
+                                                            toneGenerator.startTone(ToneGenerator.TONE_PROP_NACK, 300)
+                                                        }
                                                     }
                                                 }
                                             }
-                                        } else {
-                                            // Too short for a long blink! Reject & warn
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                toneGenerator.startTone(ToneGenerator.TONE_CDMA_SOFT_ERROR_LITE, 200)
+                                            CalibrationReleaseOutcome.REJECTED_TOO_SHORT_FOR_LONG -> {
+                                                // Too short for a long blink (190-349 ms)! Reject & warn
+                                                calibrationAudioFeedback.playRejectWarning()
+                                                calibrationStatusHint = "Too short for dash (${duration}ms) — hold until low tone"
+                                                Log.d("BlinkMorse", "Rejected blink during long calibration: duration $duration ms < ${CalibrationGuard.LONG_BLINK_THRESHOLD_MS} ms")
                                             }
-                                            Log.d("BlinkMorse", "Rejected blink during long calibration: duration $duration ms < 350 ms")
+                                            else -> Unit
                                         }
                                     }
                                     AppState.CALIBRATION_FAILED -> {
@@ -838,8 +953,15 @@ fun BlinkMorseUI() {
                                     }
                                 }
                             }
+
+                            if (!blinkResult.isClosed) {
+                                calibrationHoldStage = CalibrationHoldStage.NONE
+                                calibrationHoldLabel = ""
+                            }
                         } else {
                             blinkDetector.reset()
+                            calibrationHoldStage = CalibrationHoldStage.NONE
+                            calibrationHoldLabel = ""
                         }
                     }
                 }
@@ -859,6 +981,7 @@ fun BlinkMorseUI() {
             cameraExecutor.shutdown()
             morseDecoder.clear()
             toneGenerator.release()
+            calibrationAudioFeedback.release()
         }
     }
 
@@ -928,15 +1051,16 @@ fun BlinkMorseUI() {
         )
     }
 
-    LaunchedEffect(shortCalibCount, longCalibCount, currentScreen, isTest1Active) {
+    LaunchedEffect(shortCalibCount, longCalibCount, currentScreen, isTest1Active, appState) {
         syncDecoderForScreen(currentScreen)
-        if (currentScreen == "intro" && shortCalibCount >= 10 && longCalibCount >= 10) {
+        if (currentScreen == "intro" && shortCalibCount >= 10 && longCalibCount >= 10 && appState == AppState.READY_TYPING) {
             delay(800)
             navigateToScreen("main")
         }
     }
 
     if (currentScreen == "intro") {
+        val isLongPhase = appState == AppState.CALIBRATING_LONG
         IntroPanelScreen(
             shortCount = shortCalibCount,
             longCount = longCalibCount,
@@ -946,6 +1070,10 @@ fun BlinkMorseUI() {
             faceDetectedState = faceDetectedState,
             cameraView = cameraViewComposable,
             canSkip = hasSavedCalibration,
+            sampleDurationsMs = if (isLongPhase) longSampleDurations else shortSampleDurations,
+            statusHint = calibrationStatusHint,
+            holdFeedbackLabel = calibrationHoldLabel,
+            isLongPhase = isLongPhase,
             onNavigateToMain = { 
                 if (shortCalibCount < 10 || longCalibCount < 10) {
                     if (adaptiveThreshold.loadFromPreferences(sharedPrefs)) {
@@ -1000,11 +1128,19 @@ fun BlinkMorseUI() {
             onRecalibrateClick = {
                 isTest1Active = false
                 morseDecoder.isStrictMode = false
-                sharedPrefs.edit().clear().apply()
+                sharedPrefs.edit()
+                    .remove("shortSamples")
+                    .remove("longSamples")
+                    .apply()
                 hasSavedCalibration = false
                 adaptiveThreshold.reset()
                 shortCalibCount = 0
                 longCalibCount = 0
+                shortSampleDurations = emptyList()
+                longSampleDurations = emptyList()
+                calibrationHoldStage = CalibrationHoldStage.NONE
+                calibrationStatusHint = ""
+                calibrationHoldLabel = ""
                 currentSymbols = ""
                 thresholdInfo = "Threshold: --- | Short: --- | Long: ---"
                 updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [0/10]")

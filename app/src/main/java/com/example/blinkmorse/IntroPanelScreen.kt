@@ -3,7 +3,6 @@ package com.example.blinkmorse
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,7 +10,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -30,6 +28,10 @@ fun IntroPanelScreen(
     faceDetectedState: Boolean? = null,
     cameraView: (@Composable () -> Unit)? = null,
     canSkip: Boolean = false,
+    sampleDurationsMs: List<Long> = emptyList(),
+    statusHint: String = "",
+    holdFeedbackLabel: String = "",
+    isLongPhase: Boolean = false,
     onNavigateToMain: () -> Unit = {},
 ) {
     Column(
@@ -147,25 +149,105 @@ fun IntroPanelScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Fixed Width Top Morse Code Current Buffer Capsule (capacity for 10 calibration blinks)
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 180.dp)
-                        .height(36.dp)
-                        .clip(CircleShape)
-                        .background(if (isFlashing) SolarAccent2 else SolarKeyBg)
-                        .border(1.5.dp, SolarLine, CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                // Top Morse Buffer Capsule + Captured Sample Chips
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LargeMorseVisualizer(
-                        morseCode = currentBuffer,
-                        maxSymbols = 10
-                    )
+                    Box(
+                        modifier = Modifier
+                            .widthIn(min = 180.dp)
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(if (isFlashing) SolarAccent2 else SolarKeyBg)
+                            .border(1.5.dp, SolarLine, CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LargeMorseVisualizer(
+                            morseCode = currentBuffer,
+                            maxSymbols = 10
+                        )
+                    }
+
+                    if (sampleDurationsMs.isNotEmpty()) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            sampleDurationsMs.takeLast(10).chunked(5).forEach { rowDurations ->
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    rowDurations.forEach { durationMs ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(SolarKeyBg)
+                                                .border(
+                                                    1.dp,
+                                                    if (isLongPhase) SolarAccent.copy(alpha = 0.6f) else SolarAccent2.copy(alpha = 0.8f),
+                                                    RoundedCornerShape(6.dp)
+                                                )
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "${durationMs}ms",
+                                                color = SolarInk,
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = FontFamily.Monospace
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
-                // Central High-Tech Text Display Area
+                // Central Prompt & Live Hold / Status Feedback Area
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (holdFeedbackLabel.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 10.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SolarAccent.copy(alpha = 0.18f))
+                                .border(1.dp, SolarAccent, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = holdFeedbackLabel,
+                                color = SolarAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 1.sp
+                            )
+                        }
+                    } else if (statusHint.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .padding(bottom = 10.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SolarKeyBg)
+                                .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = statusHint,
+                                color = SolarMuted,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
                     Text(
                         text = promptMessage.ifEmpty { "Perform 10 short blinks (dots) [$shortCount/10]" },
                         color = SolarInk,
@@ -176,7 +258,7 @@ fun IntroPanelScreen(
                         lineHeight = 28.sp
                     )
                     
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -197,6 +279,30 @@ fun IntroPanelScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(SolarLine))
                     }
+                }
+
+                // Bottom Guidance Legend (Silent Dead-Zone + Gated Cue + 2s Hands-Free Undo)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SolarKeyBg.copy(alpha = 0.7f))
+                        .border(1.dp, SolarLine.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isLongPhase) {
+                            "<${CalibrationGuard.DEAD_ZONE_MS}ms IGNORED  •  HOLD ≥${CalibrationGuard.LONG_BLINK_THRESHOLD_MS}ms DASH  •  HOLD >2s UNDO"
+                        } else {
+                            "<${CalibrationGuard.DEAD_ZONE_MS}ms IGNORED  •  ${CalibrationGuard.DEAD_ZONE_MS}–${CalibrationGuard.LONG_BLINK_THRESHOLD_MS - 1}ms DOT  •  HOLD >2s UNDO"
+                        },
+                        color = SolarMuted,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
