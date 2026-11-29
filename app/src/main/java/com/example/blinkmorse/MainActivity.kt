@@ -548,113 +548,112 @@ fun BlinkMorseUI() {
                             toneGenerator.startTone(ToneGenerator.TONE_PROP_NACK, 150)
                         }
                         Log.d("BlinkMorse", "Blocked '$decodedChar' on screen '$currentScreen'.")
-                        return@MorseDecoder
-                    }
+                    } else {
+                        // Strict match successful -> Commit staged blinks to baseline
+                        adaptiveThreshold.commitStagedBlinks()
 
-                    // Strict match successful -> Commit staged blinks to baseline
-                    adaptiveThreshold.commitStagedBlinks()
-
-                    when (decodedChar) {
-                        "<BS>" -> {
-                            if (decodedText.isNotEmpty()) {
-                                decodedText = decodedText.dropLast(1)
-                                Log.d("BlinkMorse", "BACKSPACE executed. Text is now: '$decodedText'")
-                            }
-                        }
-                        "<SPEAK>" -> {
-                            val textToSay = decodedText.ifEmpty { "No text to speak" }
-                            tts?.speak(textToSay, TextToSpeech.QUEUE_FLUSH, null, "BlinkMorseTTS")
-                        }
-                        "<CLEAR>" -> {
-                            decodedText = ""
-                            Log.d("BlinkMorse", "CLEAR executed. Board reset.")
-                        }
-                        "<MENU>" -> {
-                            navigateToScreen("menu")
-                            Log.d("BlinkMorse", "MENU opened via Morse command.")
-                        }
-                        "<HELP>" -> {
-                            navigateToScreen("help")
-                            Log.d("BlinkMorse", "HELP opened via Morse command.")
-                        }
-                        "<TEST1>" -> {
-                            toggleTest1()
-                        }
-                        "<DATALOGS>" -> {
-                            showDataManagerBottomSheet(context)
-                        }
-                        "<QUICK_SOS>" -> {
-                            val sosMsg = "EMERGENCY HELP NEEDED!"
-                            decodedText += "[$sosMsg] "
-                            tts?.speak(sosMsg, TextToSpeech.QUEUE_FLUSH, null, "QuickSOSTTS")
-                        }
-                        "<YES>" -> {
-                            decodedText += "[Yes] "
-                            tts?.speak("Yes.", TextToSpeech.QUEUE_FLUSH, null, "YesTTS")
-                        }
-                        "<NO>" -> {
-                            decodedText += "[No] "
-                            tts?.speak("No.", TextToSpeech.QUEUE_FLUSH, null, "NoTTS")
-                        }
-                        "<REPOSITION>" -> {
-                            val msg = "Please adjust my position or bed angle."
-                            decodedText += "[Reposition] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "RepositionTTS")
-                        }
-                        "<PAIN>" -> {
-                            val msg = "I am experiencing sharp pain."
-                            decodedText += "[Pain Alert] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PainTTS")
-                        }
-                        "<WATER>" -> {
-                            val msg = "I need water."
-                            decodedText += "[Need Water] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaterTTS")
-                        }
-                        "<TEMP>" -> {
-                            val msg = "Adjust blanket or thermostat."
-                            decodedText += "[Temperature] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "TempTTS")
-                        }
-                        "<WAIT>" -> {
-                            val msg = "Thinking, please wait."
-                            decodedText += "[Wait] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaitTTS")
-                        }
-                        "<PRIVACY>" -> {
-                            val msg = "Quiet time alone, please."
-                            decodedText += "[Privacy] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PrivacyTTS")
-                        }
-                        "<FAMILY>" -> {
-                            val msg = "I love you and thank you."
-                            decodedText += "[Love/Thanks] "
-                            tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "FamilyTTS")
-                        }
-                        "<TOGGLE_KEYPAD>" -> {
-                            keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
-                            Log.d("BlinkMorse", "Keypad mode toggled via Morse command to: $keypadMode")
-                        }
-                        "<CLOSE>" -> {
-                            if (currentScreen == "menu" || currentScreen == "help") {
-                                navigateToScreen("main")
-                                Log.d("BlinkMorse", "Modal closed via Morse command.")
-                            }
-                        }
-                        else -> {
-                            decodedText += decodedChar
-                        }
-                    }
-                    
-                    sessionLogger.attachDecodedChar(decodedChar)
-
-                    coroutineScope.launch(Dispatchers.Default) {
                         when (decodedChar) {
-                            "<BS>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_SOFT_ERROR_LITE, 200)
-                            "<SPEAK>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 200)
-                            "<MENU>", "<HELP>", "<CLOSE>", "<TEST1>", "<DATALOGS>", "<QUICK_SOS>", "<TOGGLE_KEYPAD>", "<YES>", "<NO>", "<REPOSITION>", "<PAIN>", "<WATER>", "<TEMP>", "<WAIT>", "<PRIVACY>", "<FAMILY>" -> 
-                                toneGenerator.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 200)
-                            else -> toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                            "<BS>" -> {
+                                if (decodedText.isNotEmpty()) {
+                                    decodedText = decodedText.dropLast(1)
+                                    Log.d("BlinkMorse", "BACKSPACE executed. Text is now: '$decodedText'")
+                                }
+                            }
+                            "<SPEAK>" -> {
+                                val textToSay = decodedText.ifEmpty { "No text to speak" }
+                                tts?.speak(textToSay, TextToSpeech.QUEUE_FLUSH, null, "BlinkMorseTTS")
+                            }
+                            "<CLEAR>" -> {
+                                decodedText = ""
+                                Log.d("BlinkMorse", "CLEAR executed. Board reset.")
+                            }
+                            "<MENU>" -> {
+                                navigateToScreen("menu")
+                                Log.d("BlinkMorse", "MENU opened via Morse command.")
+                            }
+                            "<HELP>" -> {
+                                navigateToScreen("help")
+                                Log.d("BlinkMorse", "HELP opened via Morse command.")
+                            }
+                            "<TEST1>" -> {
+                                toggleTest1()
+                            }
+                            "<DATALOGS>" -> {
+                                showDataManagerBottomSheet(context)
+                            }
+                            "<QUICK_SOS>" -> {
+                                val sosMsg = "EMERGENCY HELP NEEDED!"
+                                decodedText += "[$sosMsg] "
+                                tts?.speak(sosMsg, TextToSpeech.QUEUE_FLUSH, null, "QuickSOSTTS")
+                            }
+                            "<YES>" -> {
+                                decodedText += "[Yes] "
+                                tts?.speak("Yes.", TextToSpeech.QUEUE_FLUSH, null, "YesTTS")
+                            }
+                            "<NO>" -> {
+                                decodedText += "[No] "
+                                tts?.speak("No.", TextToSpeech.QUEUE_FLUSH, null, "NoTTS")
+                            }
+                            "<REPOSITION>" -> {
+                                val msg = "Please adjust my position or bed angle."
+                                decodedText += "[Reposition] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "RepositionTTS")
+                            }
+                            "<PAIN>" -> {
+                                val msg = "I am experiencing sharp pain."
+                                decodedText += "[Pain Alert] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PainTTS")
+                            }
+                            "<WATER>" -> {
+                                val msg = "I need water."
+                                decodedText += "[Need Water] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaterTTS")
+                            }
+                            "<TEMP>" -> {
+                                val msg = "Adjust blanket or thermostat."
+                                decodedText += "[Temperature] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "TempTTS")
+                            }
+                            "<WAIT>" -> {
+                                val msg = "Thinking, please wait."
+                                decodedText += "[Wait] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaitTTS")
+                            }
+                            "<PRIVACY>" -> {
+                                val msg = "Quiet time alone, please."
+                                decodedText += "[Privacy] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PrivacyTTS")
+                            }
+                            "<FAMILY>" -> {
+                                val msg = "I love you and thank you."
+                                decodedText += "[Love/Thanks] "
+                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "FamilyTTS")
+                            }
+                            "<TOGGLE_KEYPAD>" -> {
+                                keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
+                                Log.d("BlinkMorse", "Keypad mode toggled via Morse command to: $keypadMode")
+                            }
+                            "<CLOSE>" -> {
+                                if (currentScreen == "menu" || currentScreen == "help") {
+                                    navigateToScreen("main")
+                                    Log.d("BlinkMorse", "Modal closed via Morse command.")
+                                }
+                            }
+                            else -> {
+                                decodedText += decodedChar
+                            }
+                        }
+
+                        sessionLogger.attachDecodedChar(decodedChar)
+
+                        coroutineScope.launch(Dispatchers.Default) {
+                            when (decodedChar) {
+                                "<BS>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_SOFT_ERROR_LITE, 200)
+                                "<SPEAK>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 200)
+                                "<MENU>", "<HELP>", "<CLOSE>", "<TEST1>", "<DATALOGS>", "<QUICK_SOS>", "<TOGGLE_KEYPAD>", "<YES>", "<NO>", "<REPOSITION>", "<PAIN>", "<WATER>", "<TEMP>", "<WAIT>", "<PRIVACY>", "<FAMILY>" -> 
+                                    toneGenerator.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 200)
+                                else -> toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                            }
                         }
                     }
                 } else {
@@ -668,6 +667,11 @@ fun BlinkMorseUI() {
         }
     }.apply {
         this.characterGapMs = characterGapMs
+        this.decoderMode = when (currentScreen) {
+            "help" -> DecoderMode.QUICK_RESPONSE
+            "menu" -> DecoderMode.MENU
+            else -> DecoderMode.MAIN
+        }
     }
     morseDecoderHolder[0] = morseDecoder
 
