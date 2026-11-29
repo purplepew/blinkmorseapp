@@ -407,9 +407,8 @@ fun BlinkMorseUI() {
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
     var characterGapMs by remember { mutableStateOf(sharedPrefs.getLong("characterGapMs", 2500L)) }
     
-    // Camera & Flashlight State
+    // Camera State
     var boundCamera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
-    var isTorchOn by remember { mutableStateOf(false) }
     
     // UI Animation State
     var isFlashing by remember { mutableStateOf(false) }
@@ -440,6 +439,46 @@ fun BlinkMorseUI() {
         promptMessage = message
     }
 
+    val morseDecoderHolder = remember { arrayOfNulls<MorseDecoder>(1) }
+
+    fun syncDecoderForScreen(screen: String) {
+        val decoder = morseDecoderHolder[0] ?: return
+        decoder.decoderMode = when (screen) {
+            "help" -> DecoderMode.QUICK_RESPONSE
+            "menu" -> DecoderMode.MENU
+            else -> DecoderMode.MAIN
+        }
+        decoder.isStrictMode = isTest1Active && screen == "main"
+    }
+
+    fun navigateToScreen(targetScreen: String) {
+        val screenChanged = currentScreen != targetScreen
+        currentScreen = targetScreen
+        syncDecoderForScreen(targetScreen)
+        if (screenChanged) {
+            morseDecoderHolder[0]?.clear()
+            adaptiveThreshold.clearStagedBlinks()
+        }
+    }
+
+    fun toggleTest1() {
+        if (isTest1Active) {
+            isTest1Active = false
+            navigateToScreen("main")
+            morseDecoderHolder[0]?.isStrictMode = false
+            updateUIState(AppState.READY_TYPING, "Typing Mode")
+        } else {
+            isTest1Active = true
+            navigateToScreen("main")
+            morseDecoderHolder[0]?.isStrictMode = true
+            adaptiveThreshold.resetToCalibratedBaseline(sharedPrefs)
+            sessionLogger.startNewSession()
+            decodedText = ""
+            currentSymbols = ""
+            updateUIState(AppState.READY_TYPING, "TESTING: Spell 'SOS' 15x")
+        }
+    }
+
     val morseDecoder = remember {
         MorseDecoder(
             coroutineScope = coroutineScope,
@@ -452,7 +491,7 @@ fun BlinkMorseUI() {
                 Log.d("BlinkMorse", "Panic flutter detected! Aborting character.")
             }
         ) { decodedChar, seq, isError ->
-            if (isTest1Active) {
+            if (isTest1Active && currentScreen == "main") {
                 // STRICT EVALUATION MODE
                 if (isError) {
                     adaptiveThreshold.clearStagedBlinks()
@@ -487,12 +526,31 @@ fun BlinkMorseUI() {
                             Toast.makeText(context, "Saved as $fileName", Toast.LENGTH_LONG).show()
                         }
                         isTest1Active = false
+                        morseDecoderHolder[0]?.isStrictMode = false
                         updateUIState(AppState.READY_TYPING, "Typing Mode")
                     }
                 }
             } else {
-                // NORMAL TYPING MODE
+                // NORMAL TYPING & OVERLAY MODE
                 if (decodedChar.isNotEmpty() && !isError) {
+                    // Defense-in-depth: validate that decoded command is permitted on the active screen
+                    val isCommandAllowed = when {
+                        decodedChar in MorseDecoder.QUICK_RESPONSE_COMMANDS -> currentScreen == "help"
+                        decodedChar in MorseDecoder.MENU_ONLY_COMMANDS -> currentScreen == "menu"
+                        decodedChar == "<CLOSE>" -> currentScreen == "menu" || currentScreen == "help"
+                        decodedChar == "<MENU>" || decodedChar == "<HELP>" -> currentScreen != "intro"
+                        else -> currentScreen == "main"
+                    }
+
+                    if (!isCommandAllowed) {
+                        adaptiveThreshold.clearStagedBlinks()
+                        coroutineScope.launch(Dispatchers.Default) {
+                            toneGenerator.startTone(ToneGenerator.TONE_PROP_NACK, 150)
+                        }
+                        Log.d("BlinkMorse", "Blocked '$decodedChar' on screen '$currentScreen'.")
+                        return@MorseDecoder
+                    }
+
                     // Strict match successful -> Commit staged blinks to baseline
                     adaptiveThreshold.commitStagedBlinks()
 
@@ -512,55 +570,18 @@ fun BlinkMorseUI() {
                             Log.d("BlinkMorse", "CLEAR executed. Board reset.")
                         }
                         "<MENU>" -> {
-                            currentScreen = "menu"
+                            navigateToScreen("menu")
                             Log.d("BlinkMorse", "MENU opened via Morse command.")
                         }
                         "<HELP>" -> {
-                            currentScreen = "help"
+                            navigateToScreen("help")
                             Log.d("BlinkMorse", "HELP opened via Morse command.")
                         }
                         "<TEST1>" -> {
-                            currentScreen = "main"
-                            if (isTest1Active) {
-                                isTest1Active = false
-                                if (adaptiveThreshold.hasValidCalibration()) {
-                                    updateUIState(AppState.READY_TYPING, "Typing Mode")
-                                } else {
-                                    // Should ideally not be possible, but just in case
-                                    updateUIState(AppState.READY_TYPING, "Typing Mode")
-                                }
-                            } else {
-                                isTest1Active = true
-                                sessionLogger.startNewSession()
-                                decodedText = ""
-                                currentSymbols = ""
-                                if (adaptiveThreshold.hasValidCalibration()) {
-                                    updateUIState(AppState.READY_TYPING, "TEST 1: Spell 'SOS' 15x (No spaces)")
-                                } else {
-                                    // If not calibrated, still let them test or fallback
-                                    updateUIState(AppState.READY_TYPING, "TEST 1: Spell 'SOS' 15x (No spaces)")
-                                }
-                            }
+                            toggleTest1()
                         }
                         "<DATALOGS>" -> {
                             showDataManagerBottomSheet(context)
-                        }
-                        "<SIREN>" -> {
-                            isFlashing = true
-                            coroutineScope.launch(Dispatchers.Default) {
-                                repeat(3) {
-                                    toneGenerator.startTone(ToneGenerator.TONE_CDMA_EMERGENCY_RINGBACK, 300)
-                                    delay(350)
-                                }
-                            }
-                            coroutineScope.launch {
-                                delay(1200)
-                                isFlashing = false
-                            }
-                        }
-                        "<NIGHT_CALL>" -> {
-                            isTorchOn = !isTorchOn
-                            boundCamera?.cameraControl?.enableTorch(isTorchOn)
                         }
                         "<QUICK_SOS>" -> {
                             val sosMsg = "EMERGENCY HELP NEEDED!"
@@ -610,20 +631,13 @@ fun BlinkMorseUI() {
                             decodedText += "[Love/Thanks] "
                             tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "FamilyTTS")
                         }
-                        "<STATUS>" -> {
-                            val bm = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
-                            val batteryLevel = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-                            val timeStr = java.text.SimpleDateFormat("h:mm a", Locale.US).format(java.util.Date())
-                            val statusMsg = if (batteryLevel >= 0) "Battery $batteryLevel percent, time is $timeStr" else "Time is $timeStr"
-                            tts?.speak(statusMsg, TextToSpeech.QUEUE_FLUSH, null, null)
-                        }
                         "<TOGGLE_KEYPAD>" -> {
                             keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
                             Log.d("BlinkMorse", "Keypad mode toggled via Morse command to: $keypadMode")
                         }
                         "<CLOSE>" -> {
                             if (currentScreen == "menu" || currentScreen == "help") {
-                                currentScreen = "main"
+                                navigateToScreen("main")
                                 Log.d("BlinkMorse", "Modal closed via Morse command.")
                             }
                         }
@@ -638,7 +652,7 @@ fun BlinkMorseUI() {
                         when (decodedChar) {
                             "<BS>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_SOFT_ERROR_LITE, 200)
                             "<SPEAK>" -> toneGenerator.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 200)
-                            "<MENU>", "<HELP>", "<CLOSE>", "<TEST1>", "<DATALOGS>", "<NIGHT_CALL>", "<QUICK_SOS>", "<STATUS>", "<TOGGLE_KEYPAD>", "<YES>", "<NO>", "<REPOSITION>", "<PAIN>", "<WATER>", "<TEMP>", "<WAIT>", "<PRIVACY>", "<FAMILY>" -> 
+                            "<MENU>", "<HELP>", "<CLOSE>", "<TEST1>", "<DATALOGS>", "<QUICK_SOS>", "<TOGGLE_KEYPAD>", "<YES>", "<NO>", "<REPOSITION>", "<PAIN>", "<WATER>", "<TEMP>", "<WAIT>", "<PRIVACY>", "<FAMILY>" -> 
                                 toneGenerator.startTone(ToneGenerator.TONE_CDMA_ABBR_ALERT, 200)
                             else -> toneGenerator.startTone(ToneGenerator.TONE_PROP_ACK, 150)
                         }
@@ -655,6 +669,7 @@ fun BlinkMorseUI() {
     }.apply {
         this.characterGapMs = characterGapMs
     }
+    morseDecoderHolder[0] = morseDecoder
 
     val detector = remember {
         FaceLandmarkDetector(
@@ -909,11 +924,11 @@ fun BlinkMorseUI() {
         )
     }
 
-    LaunchedEffect(shortCalibCount, longCalibCount, currentScreen) {
-        morseDecoder.isQuickModeActive = (currentScreen == "help")
+    LaunchedEffect(shortCalibCount, longCalibCount, currentScreen, isTest1Active) {
+        syncDecoderForScreen(currentScreen)
         if (currentScreen == "intro" && shortCalibCount >= 10 && longCalibCount >= 10) {
             delay(800)
-            currentScreen = "main"
+            navigateToScreen("main")
         }
     }
 
@@ -932,12 +947,12 @@ fun BlinkMorseUI() {
                     if (adaptiveThreshold.loadFromPreferences(sharedPrefs)) {
                         appState = AppState.READY_TYPING
                         promptMessage = if (isTest1Active) "TEST 1: Spell 'SOS' 15x (No spaces)" else "Typing Mode"
-                        currentScreen = "main"
+                        navigateToScreen("main")
                     }
                 } else {
                     appState = AppState.READY_TYPING
                     promptMessage = if (isTest1Active) "TESTING: Spell 'SOS' 15x" else "Typing Mode"
-                    currentScreen = "main"
+                    navigateToScreen("main")
                 }
             }
         )
@@ -955,8 +970,8 @@ fun BlinkMorseUI() {
             keypadMode = keypadMode,
             onModeChange = { keypadMode = it },
             cameraView = cameraViewComposable,
-            onNavigateToHelp = { currentScreen = "help" },
-            onNavigateToMenu = { currentScreen = "menu" }
+            onNavigateToHelp = { navigateToScreen("help") },
+            onNavigateToMenu = { navigateToScreen("menu") }
         )
     }
 
@@ -975,24 +990,12 @@ fun BlinkMorseUI() {
                 sharedPrefs.edit().putLong("characterGapMs", newGap).apply()
             },
             onTest1Click = {
-                currentScreen = "main"
-                if (isTest1Active) {
-                    isTest1Active = false
-                    morseDecoder.isStrictMode = false
-                    updateUIState(AppState.READY_TYPING, "Typing Mode")
-                } else {
-                    isTest1Active = true
-                    morseDecoder.isStrictMode = true
-                    adaptiveThreshold.resetToCalibratedBaseline(sharedPrefs)
-                    sessionLogger.startNewSession()
-                    decodedText = ""
-                    currentSymbols = ""
-                    updateUIState(AppState.READY_TYPING, "TESTING: Spell 'SOS' 15x")
-                }
+                toggleTest1()
             },
             onDataManagerClick = { showDataManagerBottomSheet(context) },
             onRecalibrateClick = {
                 isTest1Active = false
+                morseDecoder.isStrictMode = false
                 sharedPrefs.edit().clear().apply()
                 hasSavedCalibration = false
                 adaptiveThreshold.reset()
@@ -1003,14 +1006,14 @@ fun BlinkMorseUI() {
                 updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [0/10]")
                 decodedText = ""
                 morseDecoder.clear()
-                currentScreen = "intro"
+                navigateToScreen("intro")
             },
-            onClose = { currentScreen = "main" }
+            onClose = { navigateToScreen("main") }
         )
     } else if (currentScreen == "help") {
         HelpPanelScreen(
             currentSymbols = currentSymbols,
-            onClose = { currentScreen = "main" }
+            onClose = { navigateToScreen("main") }
         )
     }
 }
