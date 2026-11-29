@@ -11,7 +11,7 @@ enum class ClearTapOutcome {
 
 data class ClearConfirmState(val armedAtMs: Long? = null) {
     fun isArmed(nowMs: Long): Boolean =
-        armedAtMs != null && nowMs - armedAtMs <= CLEAR_CONFIRM_WINDOW_MS
+        armedAtMs?.let { nowMs >= it && nowMs - it <= CLEAR_CONFIRM_WINDOW_MS } == true
 }
 
 data class QuickResponseItem(val command: String, val morseCode: String)

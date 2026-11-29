@@ -44,6 +44,7 @@ class TouchInputGuardTest {
     fun expiredClearConfirmationSafelyRearms() {
         val expiredState = ClearConfirmState(1_000L)
         assertFalse(expiredState.isArmed(4_001L))
+        assertFalse(expiredState.isArmed(999L))
 
         val (rearmedState, outcome) =
             TouchInputGuard.handleClearTap("text", expiredState, 4_001L)
