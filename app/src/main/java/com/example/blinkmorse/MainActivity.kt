@@ -81,6 +81,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 const val TEST_1_TARGET_LENGTH = 45
+const val CALIBRATION_BLINK_TARGET = 5
 const val TEST_1_TARGET_STRING = "SOSSOSSOSSOSSOSSOSSOSSOSSOSSOSSOSSOSSOSSOSSOS"
 
 enum class AppState {
@@ -377,10 +378,10 @@ fun BlinkMorseUI() {
     var hasSavedCalibration by remember { mutableStateOf(hasCalibration) }
     var currentScreen by rememberSaveable { mutableStateOf(if (hasCalibration) "main" else "intro") }
     var appState by remember { mutableStateOf(if (hasCalibration) AppState.READY_TYPING else AppState.CALIBRATING_SHORT) }
-    var promptMessage by remember { mutableStateOf(if (hasCalibration) "Typing Mode" else "Perform 10 short blinks (dots) [0/10]") }
+    var promptMessage by remember { mutableStateOf(if (hasCalibration) "Typing Mode" else "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [0/$CALIBRATION_BLINK_TARGET]") }
 
-    var shortCalibCount by remember { mutableIntStateOf(if (hasCalibration) 10 else 0) }
-    var longCalibCount by remember { mutableIntStateOf(if (hasCalibration) 10 else 0) }
+    var shortCalibCount by remember { mutableIntStateOf(if (hasCalibration) CALIBRATION_BLINK_TARGET else 0) }
+    var longCalibCount by remember { mutableIntStateOf(if (hasCalibration) CALIBRATION_BLINK_TARGET else 0) }
     var consecutiveLongBlinks by remember { mutableIntStateOf(0) }
 
     // Calibration dead-zone, gated audio, and hands-free undo state
@@ -765,7 +766,7 @@ fun BlinkMorseUI() {
                                                     calibrationStatusHint = "Undid short blink (${removed.toLong()}ms)"
                                                     updateUIState(
                                                         AppState.CALIBRATING_SHORT,
-                                                        "Perform 10 short blinks (dots) [$shortCalibCount/10]"
+                                                        "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [$shortCalibCount/$CALIBRATION_BLINK_TARGET]"
                                                     )
                                                     Log.d("BlinkMorse", "Hands-free undo popped short sample: ${removed.toLong()} ms")
                                                 } else {
@@ -786,7 +787,7 @@ fun BlinkMorseUI() {
                                                     calibrationStatusHint = "Undid long blink (${removed.toLong()}ms)"
                                                     updateUIState(
                                                         AppState.CALIBRATING_LONG,
-                                                        "Now perform 10 long blinks (dashes) [$longCalibCount/10]"
+                                                        "Now perform $CALIBRATION_BLINK_TARGET long blinks (dashes) [$longCalibCount/$CALIBRATION_BLINK_TARGET]"
                                                     )
                                                     Log.d("BlinkMorse", "Hands-free undo popped long sample: ${removed.toLong()} ms")
                                                 } else {
@@ -866,7 +867,7 @@ fun BlinkMorseUI() {
                                                     adaptation = "calibration_short"
                                                 )
                                                 calibrationAudioFeedback.playShortConfirm()
-                                                updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [$shortCalibCount/10]")
+                                                updateUIState(AppState.CALIBRATING_SHORT, "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [$shortCalibCount/$CALIBRATION_BLINK_TARGET]")
 
                                                 // Trigger Visual Flash
                                                 isFlashing = true
@@ -875,10 +876,10 @@ fun BlinkMorseUI() {
                                                     isFlashing = false
                                                 }
 
-                                                if (shortCalibCount >= 10) {
+                                                if (shortCalibCount >= CALIBRATION_BLINK_TARGET) {
                                                     currentSymbols = "" // Clear for next phase
                                                     calibrationStatusHint = ""
-                                                    updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [0/10]")
+                                                    updateUIState(AppState.CALIBRATING_LONG, "Now perform $CALIBRATION_BLINK_TARGET long blinks (dashes) [0/$CALIBRATION_BLINK_TARGET]")
                                                 }
                                             }
                                             CalibrationReleaseOutcome.REJECTED_TOO_LONG_FOR_SHORT -> {
@@ -919,7 +920,7 @@ fun BlinkMorseUI() {
                                                 if (calibrationHoldStage != CalibrationHoldStage.LONG_LOCKED) {
                                                     calibrationAudioFeedback.playLongLock()
                                                 }
-                                                updateUIState(AppState.CALIBRATING_LONG, "Now perform 10 long blinks (dashes) [$longCalibCount/10]")
+                                                updateUIState(AppState.CALIBRATING_LONG, "Now perform $CALIBRATION_BLINK_TARGET long blinks (dashes) [$longCalibCount/$CALIBRATION_BLINK_TARGET]")
 
                                                 // Trigger Visual Flash
                                                 isFlashing = true
@@ -928,7 +929,7 @@ fun BlinkMorseUI() {
                                                     isFlashing = false
                                                 }
 
-                                                if (longCalibCount >= 10) {
+                                                if (longCalibCount >= CALIBRATION_BLINK_TARGET) {
                                                     currentSymbols = "" // Clear for typing phase
                                                     calibrationStatusHint = ""
                                                     if (adaptiveThreshold.hasValidCalibration()) {
@@ -1144,7 +1145,7 @@ fun BlinkMorseUI() {
 
     LaunchedEffect(shortCalibCount, longCalibCount, currentScreen, isTest1Active, appState) {
         syncDecoderForScreen(currentScreen)
-        if (currentScreen == "intro" && shortCalibCount >= 10 && longCalibCount >= 10 && appState == AppState.READY_TYPING) {
+        if (currentScreen == "intro" && shortCalibCount >= CALIBRATION_BLINK_TARGET && longCalibCount >= CALIBRATION_BLINK_TARGET && appState == AppState.READY_TYPING) {
             delay(800)
             navigateToScreen("main")
         }
@@ -1166,7 +1167,7 @@ fun BlinkMorseUI() {
             holdFeedbackLabel = calibrationHoldLabel,
             isLongPhase = isLongPhase,
             onNavigateToMain = { 
-                if (shortCalibCount < 10 || longCalibCount < 10) {
+                if (shortCalibCount < CALIBRATION_BLINK_TARGET || longCalibCount < CALIBRATION_BLINK_TARGET) {
                     if (adaptiveThreshold.loadFromPreferences(sharedPrefs)) {
                         appState = AppState.READY_TYPING
                         promptMessage = if (isTest1Active) "TEST 1: Spell 'SOS' 15x (No spaces)" else "Typing Mode"
@@ -1241,7 +1242,7 @@ fun BlinkMorseUI() {
                 isDecoderTimeoutPaused = false
                 currentSymbols = ""
                 thresholdInfo = "Threshold: --- | Short: --- | Long: ---"
-                updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [0/10]")
+                updateUIState(AppState.CALIBRATING_SHORT, "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [0/$CALIBRATION_BLINK_TARGET]")
                 decodedText = ""
                 morseDecoder.clear()
                 navigateToScreen("intro")
