@@ -25,11 +25,14 @@ fun MenuPanelScreen(
     isTest1Active: Boolean = false,
     characterGapMs: Long = 2500L,
     showCameraPreview: Boolean = false,
+    textAssistLanguage: TextAssistLanguage = TextAssistLanguage.BOTH,
     thresholdInfo: String = "",
     lastAdaptation: String = "",
     currentFps: Int = 0,
     onToggleCameraPreview: () -> Unit = {},
     onCharacterGapChange: (Long) -> Unit = {},
+    onTextAssistLanguageChange: (TextAssistLanguage) -> Unit = {},
+    onShortcutsGuideClick: () -> Unit = {},
     onTest1Click: () -> Unit,
     onDataManagerClick: () -> Unit,
     onRecalibrateClick: () -> Unit,
@@ -191,6 +194,83 @@ fun MenuPanelScreen(
                                 }
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolarDisplayBg.copy(alpha = 0.5f))
+                            .border(1.dp, SolarLine.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(
+                                text = "WORD SHORTCUTS & TTS",
+                                color = SolarMuted,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                            )
+                            Text(
+                                text = "Auto-expand shortcuts, fix typos & set TTS voice",
+                                color = SolarInk,
+                                fontSize = 10.sp,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SolarKeyBg)
+                                    .border(1.dp, SolarLine, RoundedCornerShape(8.dp)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextAssistLanguage.values().forEach { language ->
+                                    val selected = language == textAssistLanguage
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (selected) SolarAccent else SolarKeyBg)
+                                            .clickable {
+                                                if (!selected) onTextAssistLanguageChange(language)
+                                            }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = language.name,
+                                            color = if (selected) SolarBg else SolarInk,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SolarKeyBg)
+                            .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
+                            .clickable { onShortcutsGuideClick() }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "WORD SHORTCUTS GUIDE",
+                            color = SolarAccent2,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))

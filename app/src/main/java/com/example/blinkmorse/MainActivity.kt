@@ -421,6 +421,14 @@ fun BlinkMorseUI() {
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
     var characterGapMs by remember { mutableStateOf(sharedPrefs.getLong("characterGapMs", 2500L)) }
     var showCameraPreview by remember { mutableStateOf(sharedPrefs.getBoolean("showCameraPreview", false)) }
+    var textAssistLanguage by remember {
+        mutableStateOf(
+            TextAssistLanguage.fromStoredValue(
+                sharedPrefs.getString("textAssistLanguage", TextAssistLanguage.BOTH.name),
+            ),
+        )
+    }
+    var lastAppliedCorrection by remember { mutableStateOf<AppliedCorrection?>(null) }
     
     // Camera State
     var boundCamera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
@@ -443,7 +451,10 @@ fun BlinkMorseUI() {
         var textToSpeech: TextToSpeech? = null
         textToSpeech = TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
-                textToSpeech?.language = Locale.US
+                applyTtsLocale(
+                    textToSpeech,
+                    TextCorrector.resolveTtsLanguageTag(textAssistLanguage, ""),
+                )
                 textToSpeech?.setSpeechRate(0.80f) // Slower, highly articulate & clear speech rate
                 textToSpeech?.setPitch(0.95f)       // Natural, calm, warm vocal pitch
             }
@@ -454,6 +465,25 @@ fun BlinkMorseUI() {
             tts?.stop()
             tts?.shutdown()
         }
+    }
+
+    LaunchedEffect(textAssistLanguage, tts) {
+        applyTtsLocale(
+            tts,
+            TextCorrector.resolveTtsLanguageTag(textAssistLanguage, ""),
+        )
+    }
+
+    fun speakText(
+        text: String,
+        utteranceId: String,
+        forcedLanguageTag: String? = null,
+    ) {
+        applyTtsLocale(
+            tts,
+            forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text),
+        )
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
     
     // Helper to transition UI between CALIBRATING and READY phases
@@ -469,6 +499,7 @@ fun BlinkMorseUI() {
         decoder.decoderMode = when (screen) {
             "help" -> DecoderMode.QUICK_RESPONSE
             "menu" -> DecoderMode.MENU
+            "shortcuts" -> DecoderMode.SHORTCUTS
             else -> DecoderMode.MAIN
         }
         decoder.isStrictMode = isTest1Active && screen == "main"
@@ -490,11 +521,13 @@ fun BlinkMorseUI() {
     fun toggleTest1() {
         if (isTest1Active) {
             isTest1Active = false
+            lastAppliedCorrection = null
             navigateToScreen("main")
             morseDecoderHolder[0]?.isStrictMode = false
             updateUIState(AppState.READY_TYPING, "Typing Mode")
         } else {
             isTest1Active = true
+            lastAppliedCorrection = null
             navigateToScreen("main")
             morseDecoderHolder[0]?.isStrictMode = true
             adaptiveThreshold.resetToCalibratedBaseline(sharedPrefs)
@@ -519,6 +552,7 @@ fun BlinkMorseUI() {
         ) { decodedChar, seq, isError ->
             if (isTest1Active && currentScreen == "main") {
                 // STRICT EVALUATION MODE
+                lastAppliedCorrection = null
                 if (isError) {
                     adaptiveThreshold.clearStagedBlinks()
                     coroutineScope.launch(Dispatchers.Default) {
@@ -561,10 +595,13 @@ fun BlinkMorseUI() {
                 if (decodedChar.isNotEmpty() && !isError) {
                     // Defense-in-depth: validate that decoded command is permitted on the active screen
                     val isCommandAllowed = when {
+                        currentScreen == "shortcuts" ->
+                            decodedChar in setOf("<CLOSE>", "<MENU>", "<HELP>")
                         decodedChar in MorseDecoder.QUICK_RESPONSE_COMMANDS -> currentScreen == "help"
                         decodedChar in MorseDecoder.MENU_ONLY_COMMANDS -> currentScreen == "menu"
                         decodedChar == "<CLOSE>" -> currentScreen == "menu" || currentScreen == "help"
-                        decodedChar == "<MENU>" || decodedChar == "<HELP>" -> currentScreen != "intro"
+                        decodedChar == "<MENU>" || decodedChar == "<HELP>" ->
+                            currentScreen != "intro"
                         else -> currentScreen == "main"
                     }
 
@@ -580,17 +617,42 @@ fun BlinkMorseUI() {
 
                         when (decodedChar) {
                             "<BS>" -> {
-                                if (decodedText.isNotEmpty()) {
-                                    decodedText = decodedText.dropLast(1)
-                                    Log.d("BlinkMorse", "BACKSPACE executed. Text is now: '$decodedText'")
+                                val (revertedText, didRevert) =
+                                    TextCorrector.revertLastCorrection(decodedText, lastAppliedCorrection)
+                                if (didRevert) {
+                                    val previous = lastAppliedCorrection
+                                    decodedText = revertedText
+                                    lastAppliedCorrection = null
+                                    typingStatusHint =
+                                        "Reverted: ${previous?.correctedToken} → ${previous?.originalToken}"
+                                } else {
+                                    if (decodedText.isNotEmpty()) decodedText = decodedText.dropLast(1)
+                                    lastAppliedCorrection = null
                                 }
+                                Log.d("BlinkMorse", "BACKSPACE executed. Text is now: '$decodedText'")
                             }
                             "<SPEAK>" -> {
-                                val textToSay = decodedText.ifEmpty { "No text to speak" }
-                                tts?.speak(textToSay, TextToSpeech.QUEUE_FLUSH, null, "BlinkMorseTTS")
+                                if (currentScreen == "main" && !isTest1Active) {
+                                    val result = TextCorrector.processTrailingWord(decodedText, textAssistLanguage)
+                                    decodedText = result.updatedText
+                                    if (result.appliedCorrection != null) {
+                                        lastAppliedCorrection = result.appliedCorrection
+                                    }
+                                    result.appliedCorrection?.let {
+                                        typingStatusHint = "${it.originalToken} → ${it.correctedToken}"
+                                    }
+                                } else {
+                                    lastAppliedCorrection = null
+                                }
+                                if (decodedText.isEmpty()) {
+                                    speakText("No text to speak", "BlinkMorseTTS", forcedLanguageTag = "en-US")
+                                } else {
+                                    speakText(decodedText, "BlinkMorseTTS")
+                                }
                             }
                             "<CLEAR>" -> {
                                 decodedText = ""
+                                lastAppliedCorrection = null
                                 Log.d("BlinkMorse", "CLEAR executed. Board reset.")
                             }
                             "<MENU>" -> {
@@ -610,63 +672,83 @@ fun BlinkMorseUI() {
                             "<QUICK_SOS>" -> {
                                 val sosMsg = "EMERGENCY HELP NEEDED!"
                                 decodedText += "[$sosMsg] "
-                                tts?.speak(sosMsg, TextToSpeech.QUEUE_FLUSH, null, "QuickSOSTTS")
+                                lastAppliedCorrection = null
+                                speakText(sosMsg, "QuickSOSTTS", forcedLanguageTag = "en-US")
                             }
                             "<YES>" -> {
                                 decodedText += "[Yes] "
-                                tts?.speak("Yes.", TextToSpeech.QUEUE_FLUSH, null, "YesTTS")
+                                lastAppliedCorrection = null
+                                speakText("Yes.", "YesTTS", forcedLanguageTag = "en-US")
                             }
                             "<NO>" -> {
                                 decodedText += "[No] "
-                                tts?.speak("No.", TextToSpeech.QUEUE_FLUSH, null, "NoTTS")
+                                lastAppliedCorrection = null
+                                speakText("No.", "NoTTS", forcedLanguageTag = "en-US")
                             }
                             "<REPOSITION>" -> {
                                 val msg = "Please adjust my position or bed angle."
                                 decodedText += "[Reposition] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "RepositionTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "RepositionTTS", forcedLanguageTag = "en-US")
                             }
                             "<PAIN>" -> {
                                 val msg = "I am experiencing sharp pain."
                                 decodedText += "[Pain Alert] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PainTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "PainTTS", forcedLanguageTag = "en-US")
                             }
                             "<WATER>" -> {
                                 val msg = "I need water."
                                 decodedText += "[Need Water] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaterTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "WaterTTS", forcedLanguageTag = "en-US")
                             }
                             "<TEMP>" -> {
                                 val msg = "Adjust blanket or thermostat."
                                 decodedText += "[Temperature] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "TempTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "TempTTS", forcedLanguageTag = "en-US")
                             }
                             "<WAIT>" -> {
                                 val msg = "Thinking, please wait."
                                 decodedText += "[Wait] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "WaitTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "WaitTTS", forcedLanguageTag = "en-US")
                             }
                             "<PRIVACY>" -> {
                                 val msg = "Quiet time alone, please."
                                 decodedText += "[Privacy] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "PrivacyTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "PrivacyTTS", forcedLanguageTag = "en-US")
                             }
                             "<FAMILY>" -> {
                                 val msg = "I love you and thank you."
                                 decodedText += "[Love/Thanks] "
-                                tts?.speak(msg, TextToSpeech.QUEUE_FLUSH, null, "FamilyTTS")
+                                lastAppliedCorrection = null
+                                speakText(msg, "FamilyTTS", forcedLanguageTag = "en-US")
                             }
                             "<TOGGLE_KEYPAD>" -> {
                                 keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
                                 Log.d("BlinkMorse", "Keypad mode toggled via Morse command to: $keypadMode")
                             }
                             "<CLOSE>" -> {
-                                if (currentScreen == "menu" || currentScreen == "help") {
+                                if (currentScreen == "menu" || currentScreen == "help" || currentScreen == "shortcuts") {
                                     navigateToScreen("main")
                                     Log.d("BlinkMorse", "Modal closed via Morse command.")
                                 }
                             }
                             else -> {
-                                decodedText += decodedChar
+                                if (decodedChar == " " && currentScreen == "main" && !isTest1Active) {
+                                    val result = TextCorrector.processOnSpace(decodedText, textAssistLanguage)
+                                    decodedText = result.updatedText
+                                    lastAppliedCorrection = result.appliedCorrection
+                                    result.appliedCorrection?.let {
+                                        typingStatusHint = "${it.originalToken} → ${it.correctedToken}"
+                                    }
+                                } else {
+                                    decodedText += decodedChar
+                                    lastAppliedCorrection = null
+                                }
                             }
                         }
 
@@ -696,6 +778,7 @@ fun BlinkMorseUI() {
         this.decoderMode = when (currentScreen) {
             "help" -> DecoderMode.QUICK_RESPONSE
             "menu" -> DecoderMode.MENU
+            "shortcuts" -> DecoderMode.SHORTCUTS
             else -> DecoderMode.MAIN
         }
     }
@@ -1184,7 +1267,7 @@ fun BlinkMorseUI() {
     }
     
     // Always render MainPanelScreen in the background if we are not in 'intro' mode
-    if (currentScreen == "main" || currentScreen == "menu" || currentScreen == "help") {
+    if (currentScreen == "main" || currentScreen == "menu" || currentScreen == "help" || currentScreen == "shortcuts") {
         MainPanelScreen(
             currentSymbols = currentSymbols,
             decodedText = decodedText,
@@ -1211,6 +1294,7 @@ fun BlinkMorseUI() {
             isTest1Active = isTest1Active,
             characterGapMs = characterGapMs,
             showCameraPreview = showCameraPreview,
+            textAssistLanguage = textAssistLanguage,
             thresholdInfo = thresholdInfo,
             lastAdaptation = adaptiveThreshold.lastAdaptation,
             currentFps = currentFps,
@@ -1223,6 +1307,11 @@ fun BlinkMorseUI() {
                 morseDecoder.characterGapMs = newGap
                 sharedPrefs.edit().putLong("characterGapMs", newGap).apply()
             },
+            onTextAssistLanguageChange = { language ->
+                textAssistLanguage = language
+                sharedPrefs.edit().putString("textAssistLanguage", language.name).apply()
+            },
+            onShortcutsGuideClick = { navigateToScreen("shortcuts") },
             onTest1Click = {
                 toggleTest1()
             },
@@ -1251,6 +1340,7 @@ fun BlinkMorseUI() {
                 thresholdInfo = "Threshold: --- | Short: --- | Long: ---"
                 updateUIState(AppState.CALIBRATING_SHORT, "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [0/$CALIBRATION_BLINK_TARGET]")
                 decodedText = ""
+                lastAppliedCorrection = null
                 morseDecoder.clear()
                 navigateToScreen("intro")
             },
@@ -1259,7 +1349,28 @@ fun BlinkMorseUI() {
     } else if (currentScreen == "help") {
         HelpPanelScreen(
             currentSymbols = currentSymbols,
-            onClose = { navigateToScreen("main") }
+            onClose = { navigateToScreen("main") },
+            onOpenShortcuts = { navigateToScreen("shortcuts") },
+        )
+    } else if (currentScreen == "shortcuts") {
+        ShortcutsPanelScreen(
+            currentSymbols = currentSymbols,
+            textAssistLanguage = textAssistLanguage,
+            onClose = { navigateToScreen("main") },
         )
     }
+}
+
+private fun applyTtsLocale(tts: TextToSpeech?, languageTag: String) {
+    if (tts == null) return
+    val result = tts.setLanguage(Locale.forLanguageTag(languageTag))
+    if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) return
+
+    if (languageTag == "fil-PH") {
+        val fallbackResult = tts.setLanguage(Locale.forLanguageTag("tl-PH"))
+        if (fallbackResult != TextToSpeech.LANG_MISSING_DATA &&
+            fallbackResult != TextToSpeech.LANG_NOT_SUPPORTED
+        ) return
+    }
+    tts.setLanguage(Locale.US)
 }
