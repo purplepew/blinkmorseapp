@@ -738,6 +738,7 @@ fun BlinkMorseUI() {
         if (!TouchInputGuard.isTouchInputAllowed(touchInputEnabled, isTest1Active)) return
 
         morseDecoderHolder[0]?.clear()
+        currentSymbols = ""
         adaptiveThreshold.clearStagedBlinks()
         isDecoderTimeoutPaused = false
 
