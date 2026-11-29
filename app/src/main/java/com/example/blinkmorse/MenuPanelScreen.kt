@@ -25,11 +25,13 @@ fun MenuPanelScreen(
     isTest1Active: Boolean = false,
     characterGapMs: Long = 2500L,
     showCameraPreview: Boolean = false,
+    touchInputEnabled: Boolean = false,
     textAssistLanguage: TextAssistLanguage = TextAssistLanguage.BOTH,
     thresholdInfo: String = "",
     lastAdaptation: String = "",
     currentFps: Int = 0,
     onToggleCameraPreview: () -> Unit = {},
+    onToggleTouchInput: () -> Unit = {},
     onCharacterGapChange: (Long) -> Unit = {},
     onTextAssistLanguageChange: (TextAssistLanguage) -> Unit = {},
     onShortcutsGuideClick: () -> Unit = {},
@@ -187,6 +189,66 @@ fun MenuPanelScreen(
                                         Text(
                                             text = label,
                                             color = if (showCameraPreview == enabled) SolarBg else SolarInk,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Caregiver Touch Input Setting
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolarDisplayBg.copy(alpha = 0.5f))
+                            .border(1.dp, SolarLine.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "TOUCH INPUT",
+                                    color = SolarMuted,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                )
+                                Text(
+                                    text = "Allow caregiver taps on grid & quick responses",
+                                    color = SolarInk,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SolarKeyBg)
+                                    .border(1.dp, SolarLine, RoundedCornerShape(8.dp)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(false to "OFF", true to "ON").forEach { (enabled, label) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (touchInputEnabled == enabled) SolarAccent else SolarKeyBg)
+                                            .clickable {
+                                                if (touchInputEnabled != enabled) onToggleTouchInput()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (touchInputEnabled == enabled) SolarBg else SolarInk,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
