@@ -120,14 +120,14 @@ fun IntroPanelScreen(
                     modifier = Modifier.fillMaxHeight(),
                 ) {
                     CalibrationTask(
-                        label = "10 short blinks",
-                        progress = "($shortCount/10)",
-                        isChecked = shortCount >= 10,
+                        label = "$CALIBRATION_BLINK_TARGET short blinks",
+                        progress = "($shortCount/$CALIBRATION_BLINK_TARGET)",
+                        isChecked = shortCount >= CALIBRATION_BLINK_TARGET,
                     )
                     CalibrationTask(
-                        label = "10 long blinks",
-                        progress = "($longCount/10)",
-                        isChecked = longCount >= 10,
+                        label = "$CALIBRATION_BLINK_TARGET long blinks",
+                        progress = "($longCount/$CALIBRATION_BLINK_TARGET)",
+                        isChecked = longCount >= CALIBRATION_BLINK_TARGET,
                     )
                 }
             }
@@ -167,7 +167,7 @@ fun IntroPanelScreen(
                     ) {
                         LargeMorseVisualizer(
                             morseCode = currentBuffer,
-                            maxSymbols = 10
+                            maxSymbols = CALIBRATION_BLINK_TARGET
                         )
                     }
 
@@ -249,7 +249,7 @@ fun IntroPanelScreen(
                     }
 
                     Text(
-                        text = promptMessage.ifEmpty { "Perform 10 short blinks (dots) [$shortCount/10]" },
+                        text = promptMessage.ifEmpty { "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [$shortCount/$CALIBRATION_BLINK_TARGET]" },
                         color = SolarInk,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -268,8 +268,8 @@ fun IntroPanelScreen(
                         Box(modifier = Modifier.width(48.dp).height(1.dp).background(SolarLine))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if ((shortCount >= 10) && (longCount >= 10)) "CALIBRATION PASS" else "CALIBRATING...",
-                            color = if ((shortCount >= 10) && (longCount >= 10)) SolarAccent2 else SolarMuted,
+                            text = if ((shortCount >= CALIBRATION_BLINK_TARGET) && (longCount >= CALIBRATION_BLINK_TARGET)) "CALIBRATION PASS" else "CALIBRATING...",
+                            color = if ((shortCount >= CALIBRATION_BLINK_TARGET) && (longCount >= CALIBRATION_BLINK_TARGET)) SolarAccent2 else SolarMuted,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             letterSpacing = 2.sp
