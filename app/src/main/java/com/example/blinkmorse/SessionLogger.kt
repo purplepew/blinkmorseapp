@@ -233,7 +233,7 @@ class SessionLogger {
                 writer.append("ConfiguredCharacterWindowMs,$lastGap\n")
                 writer.append("ConfiguredCharacterWindowSec,${String.format(Locale.US, "%.2f", lastGap / 1000f)}\n")
                 writer.append("ConfiguredFeedbackMode,$resolvedFeedbackMode\n")
-                writer.append("FeedbackProfile,LIS_PROGRESSIVE_3STAGE\n")
+                writer.append("FeedbackProfile,LIS_BALLISTIC_DOT_GUIDED_DASH_CANCEL\n")
                 writer.append("InitialShortCenterMs,${String.format(Locale.US, "%.2f", initialShortCenterMs)}\n")
                 writer.append("FinalShortCenterMs,${String.format(Locale.US, "%.2f", finalShortCenterMs)}\n")
                 writer.append("InitialLongCenterMs,${String.format(Locale.US, "%.2f", initialLongCenterMs)}\n")

@@ -18,8 +18,7 @@ import kotlin.math.sin
 
 enum class BlinkStage {
     NONE,
-    DOT_READY,
-    DASH_READY,
+    DASH_LOCKED,
     CANCELLED_REST
 }
 
@@ -46,32 +45,32 @@ class BlinkFeedbackManager(context: Context) {
     companion object {
         private const val TAG = "BlinkFeedbackManager"
         private const val SAMPLE_RATE = 44100
-        private const val FADE_DURATION_MS = 8
+        private const val FADE_DURATION_MS = 7
 
-        // Gentle musical progression tailored for LIS eyes-closed usability:
-        // Stage 1 (80ms): C5 soft chime -> Dot ready
-        private const val DOT_FREQ_HZ = 523.25
-        private const val DOT_AUDIO_DURATION_MS = 65
+        // Unmistakable sonic separation (>1 octave pitch + 3.5x duration contrast)
+        // Dot (on release): crisp bright high "dit" (A5)
+        private const val DOT_FREQ_HZ = 880.0
+        private const val DOT_AUDIO_DURATION_MS = 60
         private const val DOT_AMPLITUDE = 0.78
 
-        // Stage 2 (Adaptive Threshold): G5 ascending perfect fifth -> Dash locked
-        private const val DASH_FREQ_HZ = 783.99
-        private const val DASH_AUDIO_DURATION_MS = 150
+        // Dash (live on threshold crossing): warm deep resonant "dah" (G4)
+        private const val DASH_FREQ_HZ = 392.0
+        private const val DASH_AUDIO_DURATION_MS = 210
         private const val DASH_AMPLITUDE = 0.85
 
-        // Stage 3 (>2000ms): A4 -> E4 soft descending chime -> Blink safely cancelled / resting
+        // Cancel / Rest (>2000ms): soft descending chime (A4 -> E4) confirming nothing is typed
         private const val CANCEL_NOTE1_FREQ_HZ = 440.0
         private const val CANCEL_NOTE1_DURATION_MS = 85
         private const val CANCEL_GAP_DURATION_MS = 18
         private const val CANCEL_NOTE2_FREQ_HZ = 329.63
         private const val CANCEL_NOTE2_DURATION_MS = 120
-        private const val CANCEL_AMPLITUDE = 0.72
+        private const val CANCEL_AMPLITUDE = 0.70
 
-        // Distinct tactile patterns for each stage
+        // Distinct tactile patterns for each outcome
         private const val DOT_HAPTIC_DURATION_MS = 30L
-        private const val DOT_HAPTIC_AMPLITUDE = 120
-        private const val DASH_HAPTIC_DURATION_MS = 110L
-        private const val DASH_HAPTIC_AMPLITUDE = 220
+        private const val DOT_HAPTIC_AMPLITUDE = 130
+        private const val DASH_HAPTIC_DURATION_MS = 120L
+        private const val DASH_HAPTIC_AMPLITUDE = 230
         private val CANCEL_HAPTIC_TIMINGS = longArrayOf(0L, 35L, 65L, 35L)
         private val CANCEL_HAPTIC_AMPLITUDES = intArrayOf(0, 120, 0, 120)
     }
@@ -120,7 +119,7 @@ class BlinkFeedbackManager(context: Context) {
 
         val cacheDir = context.cacheDir
         dotSoundId = loadPcmIntoSoundPool(
-            file = File(cacheDir, "blink_lis_dot.wav"),
+            file = File(cacheDir, "blink_lis_v2_dot.wav"),
             pcm = generateHarmonicTonePcm(
                 frequencyHz = DOT_FREQ_HZ,
                 durationMs = DOT_AUDIO_DURATION_MS,
@@ -128,7 +127,7 @@ class BlinkFeedbackManager(context: Context) {
             )
         )
         dashSoundId = loadPcmIntoSoundPool(
-            file = File(cacheDir, "blink_lis_dash.wav"),
+            file = File(cacheDir, "blink_lis_v2_dash.wav"),
             pcm = generateHarmonicTonePcm(
                 frequencyHz = DASH_FREQ_HZ,
                 durationMs = DASH_AUDIO_DURATION_MS,
@@ -136,7 +135,7 @@ class BlinkFeedbackManager(context: Context) {
             )
         )
         cancelRestSoundId = loadPcmIntoSoundPool(
-            file = File(cacheDir, "blink_lis_cancel.wav"),
+            file = File(cacheDir, "blink_lis_v2_cancel.wav"),
             pcm = generateTwoNoteChimePcm(
                 firstFreqHz = CANCEL_NOTE1_FREQ_HZ,
                 firstDurationMs = CANCEL_NOTE1_DURATION_MS,

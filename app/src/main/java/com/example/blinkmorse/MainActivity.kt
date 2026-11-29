@@ -695,10 +695,10 @@ fun BlinkMorseUI() {
                                 currentBlinkStage = BlinkStage.NONE
                             }
 
-                            // Progressive 3-stage eyes-closed feedback for LIS usability (Typing Mode only):
-                            // Stage 1 (80ms) -> Dot ready (C5)
-                            // Stage 2 (adaptive threshold) -> Dash locked (G5)
-                            // Stage 3 (>2000ms) -> Cancelled / Eyes resting safely (A4 -> E4)
+                            // Asymmetric LIS eyes-closed guidance (Typing Mode only):
+                            // - Stay quiet during short-dot window so quick blinks never trigger a reaction-time trap.
+                            // - Cross adaptive threshold -> warm low "dah" (392 Hz) locks in Dash immediately.
+                            // - Hold >2000ms -> soft descending chime (A4 -> E4) safely cancels / marks resting eyes.
                             val holdMs = blinkResult.currentHoldDurationMs
                             if (
                                 appState == AppState.READY_TYPING &&
@@ -714,15 +714,9 @@ fun BlinkMorseUI() {
                                         }
                                     }
                                     holdMs >= adaptiveThreshold.threshold -> {
-                                        if (currentBlinkStage < BlinkStage.DASH_READY) {
-                                            currentBlinkStage = BlinkStage.DASH_READY
+                                        if (currentBlinkStage < BlinkStage.DASH_LOCKED) {
+                                            currentBlinkStage = BlinkStage.DASH_LOCKED
                                             blinkFeedbackManager.playDashFeedback()
-                                        }
-                                    }
-                                    holdMs >= BlinkDetector.MIN_BLINK_DURATION_MS -> {
-                                        if (currentBlinkStage < BlinkStage.DOT_READY) {
-                                            currentBlinkStage = BlinkStage.DOT_READY
-                                            blinkFeedbackManager.playDotFeedback()
                                         }
                                     }
                                 }
@@ -848,11 +842,12 @@ fun BlinkMorseUI() {
                                             // (Strict Mode never enters here because it returns true)
                                             adaptiveThreshold.clearStagedBlinks()
                                         } else {
-                                            // Normal cues already fired mid-blink on stage entry;
-                                            // only fire a release fallback if a frame drop skipped that stage.
-                                            if (symbol == "." && currentBlinkStage < BlinkStage.DOT_READY) {
+                                            // Ballistic dot confirms on eye open with crisp high "dit" (880 Hz).
+                                            // Dash already cued mid-blink with warm low "dah" (392 Hz);
+                                            // release fallback fires only if a frame drop skipped the crossing frame.
+                                            if (symbol == ".") {
                                                 blinkFeedbackManager.playDotFeedback()
-                                            } else if (symbol == "-" && currentBlinkStage < BlinkStage.DASH_READY) {
+                                            } else if (symbol == "-" && currentBlinkStage < BlinkStage.DASH_LOCKED) {
                                                 blinkFeedbackManager.playDashFeedback()
                                             }
                                             
@@ -1040,6 +1035,9 @@ fun BlinkMorseUI() {
                 feedbackMode = newMode
                 blinkFeedbackManager.feedbackMode = newMode
                 sharedPrefs.edit().putString("feedbackMode", newMode.prefValue).apply()
+                if (newMode != FeedbackMode.OFF) {
+                    blinkFeedbackManager.playDotFeedback()
+                }
             },
             onTest1Click = {
                 currentScreen = "main"

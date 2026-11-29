@@ -235,7 +235,7 @@ fun MenuPanelScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // Progressive LIS Blink Feedback Mode Setting Box
+                    // LIS Blink Feedback Mode Setting Box
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -295,7 +295,7 @@ fun MenuPanelScreen(
                             }
 
                             Text(
-                                text = "80ms: DOT (C5)  •  THRESH: DASH (G5)  •  >2s: REST/CANCEL",
+                                text = "DOT: HIGH DIT (OPEN)  •  DASH: LOW DAH (HOLD)  •  >2s: CANCEL",
                                 color = SolarMuted,
                                 fontSize = 8.sp,
                                 fontFamily = FontFamily.Monospace,
