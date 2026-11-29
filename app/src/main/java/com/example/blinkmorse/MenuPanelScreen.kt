@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,16 +24,18 @@ fun MenuPanelScreen(
     currentSymbols: String = "",
     isTest1Active: Boolean = false,
     characterGapMs: Long = 2500L,
+    showCameraPreview: Boolean = false,
     thresholdInfo: String = "",
     lastAdaptation: String = "",
     currentFps: Int = 0,
+    onToggleCameraPreview: () -> Unit = {},
     onCharacterGapChange: (Long) -> Unit = {},
     onTest1Click: () -> Unit,
     onDataManagerClick: () -> Unit,
     onRecalibrateClick: () -> Unit,
     onClose: () -> Unit,
 ) {
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(SolarBg.copy(alpha = 0.85f))
@@ -43,7 +47,7 @@ fun MenuPanelScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .wrapContentHeight()
+                .heightIn(max = maxHeight)
                 .clip(RoundedCornerShape(24.dp))
                 .background(SolarBg)
                 .drawCyberGrid()
@@ -51,7 +55,9 @@ fun MenuPanelScreen(
                 .padding(24.dp)
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // Top Morse Indicator (capacity for 6 symbols)
@@ -123,6 +129,66 @@ fun MenuPanelScreen(
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                 )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Camera Preview Setting
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SolarDisplayBg.copy(alpha = 0.5f))
+                            .border(1.dp, SolarLine.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                            .padding(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "CAMERA PREVIEW",
+                                    color = SolarMuted,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                )
+                                Text(
+                                    text = "Show live front-camera PiP in workspace",
+                                    color = SolarInk,
+                                    fontSize = 10.sp,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(SolarKeyBg)
+                                    .border(1.dp, SolarLine, RoundedCornerShape(8.dp)),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                listOf(false to "OFF", true to "ON").forEach { (enabled, label) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (showCameraPreview == enabled) SolarAccent else SolarKeyBg)
+                                            .clickable {
+                                                if (showCameraPreview != enabled) onToggleCameraPreview()
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            color = if (showCameraPreview == enabled) SolarBg else SolarInk,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

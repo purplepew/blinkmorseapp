@@ -420,6 +420,7 @@ fun BlinkMorseUI() {
     var currentFps by remember { mutableIntStateOf(0) }
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
     var characterGapMs by remember { mutableStateOf(sharedPrefs.getLong("characterGapMs", 2500L)) }
+    var showCameraPreview by remember { mutableStateOf(sharedPrefs.getBoolean("showCameraPreview", false)) }
     
     // Camera State
     var boundCamera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
@@ -1084,7 +1085,7 @@ fun BlinkMorseUI() {
                 PreviewView(ctx).apply {
                     keepScreenOn = true
                     scaleType = PreviewView.ScaleType.FILL_CENTER
-                    implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                     
                     val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                     cameraProviderFuture.addListener({
@@ -1196,6 +1197,7 @@ fun BlinkMorseUI() {
             isFlashing = isFlashing,
             holdFeedbackLabel = typingHoldLabel,
             statusHint = typingStatusHint,
+            showCameraPreview = showCameraPreview,
             cameraView = cameraViewComposable,
             onNavigateToHelp = { navigateToScreen("help") },
             onNavigateToMenu = { navigateToScreen("menu") }
@@ -1208,9 +1210,14 @@ fun BlinkMorseUI() {
             currentSymbols = currentSymbols,
             isTest1Active = isTest1Active,
             characterGapMs = characterGapMs,
+            showCameraPreview = showCameraPreview,
             thresholdInfo = thresholdInfo,
             lastAdaptation = adaptiveThreshold.lastAdaptation,
             currentFps = currentFps,
+            onToggleCameraPreview = {
+                showCameraPreview = !showCameraPreview
+                sharedPrefs.edit().putBoolean("showCameraPreview", showCameraPreview).apply()
+            },
             onCharacterGapChange = { newGap ->
                 characterGapMs = newGap
                 morseDecoder.characterGapMs = newGap
