@@ -45,6 +45,24 @@ class AdaptiveThreshold(
         update()
     }
 
+    fun popLastShortSample(): Float? {
+        if (shortSamples.isEmpty()) return null
+        val removed = shortSamples.removeAt(shortSamples.lastIndex)
+        recalculateAfterPop()
+        return removed
+    }
+
+    fun popLastLongSample(): Float? {
+        if (longSamples.isEmpty()) return null
+        val removed = longSamples.removeAt(longSamples.lastIndex)
+        recalculateAfterPop()
+        return removed
+    }
+
+    fun getShortSamples(): List<Float> = shortSamples.toList()
+
+    fun getLongSamples(): List<Float> = longSamples.toList()
+
     fun classifyAndAdapt(durationMs: Long): String {
         val duration = durationMs.toFloat()
 
@@ -93,6 +111,27 @@ class AdaptiveThreshold(
         shortCenter = newShortCenter
         longCenter = newLongCenter
         threshold = shortCenter + (separation * weightedBoundary)
+    }
+
+    private fun recalculateAfterPop() {
+        if (shortSamples.isEmpty() || longSamples.isEmpty()) {
+            shortCenter = if (shortSamples.isNotEmpty()) calculateMedian(shortSamples) else 0f
+            longCenter = if (longSamples.isNotEmpty()) calculateMedian(longSamples) else 0f
+            threshold = 0f
+            return
+        }
+
+        val newShortCenter = calculateMedian(shortSamples)
+        val newLongCenter = calculateMedian(longSamples)
+        val separation = newLongCenter - newShortCenter
+
+        shortCenter = newShortCenter
+        longCenter = newLongCenter
+        threshold = if (separation >= minimumSeparationMs) {
+            shortCenter + (separation * weightedBoundary)
+        } else {
+            0f
+        }
     }
 
     private fun calculateMedian(list: List<Float>): Float {
