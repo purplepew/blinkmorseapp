@@ -33,6 +33,9 @@ fun MainPanelScreen(
     thresholdInfo: String = "",
     keypadMode: KeypadMode = KeypadMode.ABC,
     onModeChange: (KeypadMode) -> Unit = {},
+    isFlashing: Boolean = false,
+    holdFeedbackLabel: String = "",
+    statusHint: String = "",
     cameraView: @Composable () -> Unit = {},
     onNavigateToHelp: () -> Unit,
     onNavigateToMenu: () -> Unit,
@@ -61,6 +64,44 @@ fun MainPanelScreen(
                 .border(1.5.dp, SolarLine, RoundedCornerShape(20.dp))
                 .padding(12.dp),
         ) {
+            // Top Left: Live Hold / Undo Feedback Pill
+            if (holdFeedbackLabel.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SolarAccent.copy(alpha = 0.18f))
+                        .border(1.dp, SolarAccent, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = holdFeedbackLabel,
+                        color = SolarAccent,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 0.6.sp,
+                    )
+                }
+            } else if (statusHint.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SolarKeyBg)
+                        .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        text = statusHint,
+                        color = SolarMuted,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            }
+
             // Top Right: Help & Menu Buttons
             Row(
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -219,15 +260,30 @@ fun MainPanelScreen(
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(SolarKeyBg)
-                .border(1.2.dp, SolarLine, RoundedCornerShape(14.dp))
+                .background(if (isFlashing) SolarAccent2.copy(alpha = 0.25f) else SolarKeyBg)
+                .border(
+                    1.2.dp,
+                    if (holdFeedbackLabel.isNotEmpty()) SolarAccent else SolarLine,
+                    RoundedCornerShape(14.dp)
+                )
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            LargeMorseVisualizer(
-                morseCode = currentSymbols,
-                maxSymbols = 6,
-            )
+            if (currentSymbols.isNotEmpty()) {
+                LargeMorseVisualizer(
+                    morseCode = currentSymbols,
+                    maxSymbols = 6,
+                )
+            } else {
+                Text(
+                    text = "<${TypingGuard.DEAD_ZONE_MS}ms IGNORED  •  HOLD >2s UNDO / CANCEL",
+                    color = SolarMuted.copy(alpha = 0.7f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         // Bottom Section: Cheat Sheet Keypad

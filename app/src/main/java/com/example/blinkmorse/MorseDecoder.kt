@@ -134,6 +134,29 @@ class MorseDecoder(
         return true // Returns true to indicate normal blink accepted
     }
 
+    fun popLastSymbol(restartTimeout: Boolean = true): String? {
+        if (currentSymbols.isEmpty()) return null
+        val removed = currentSymbols.last().toString()
+        currentSymbols = currentSymbols.dropLast(1)
+        notifySymbolUpdated()
+        if (currentSymbols.isEmpty()) {
+            timeoutJob?.cancel()
+        } else if (restartTimeout) {
+            resetTimeout()
+        }
+        return removed
+    }
+
+    fun pauseTimeout() {
+        timeoutJob?.cancel()
+    }
+
+    fun resumeTimeout() {
+        if (currentSymbols.isNotEmpty()) {
+            resetTimeout()
+        }
+    }
+
     private fun resetTimeout() {
         timeoutJob?.cancel()
         timeoutJob = coroutineScope.launch(Dispatchers.Main) {

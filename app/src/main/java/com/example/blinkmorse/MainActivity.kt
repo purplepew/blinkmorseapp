@@ -390,6 +390,12 @@ fun BlinkMorseUI() {
     var calibrationStatusHint by remember { mutableStateOf("") }
     var calibrationHoldLabel by remember { mutableStateOf("") }
 
+    // Main workspace dead-zone, gated audio, and hands-free undo / cancel state
+    var typingHoldStage by remember { mutableStateOf(TypingHoldStage.NONE) }
+    var typingHoldLabel by remember { mutableStateOf("") }
+    var typingStatusHint by remember { mutableStateOf("") }
+    var isDecoderTimeoutPaused by remember { mutableStateOf(false) }
+
     var currentSymbols by remember { mutableStateOf("") }
     var decodedText by remember { mutableStateOf("") }
     var thresholdInfo by remember {
@@ -422,6 +428,13 @@ fun BlinkMorseUI() {
     
     val toneGenerator = remember { ToneGenerator(AudioManager.STREAM_MUSIC, 100) }
     val calibrationAudioFeedback = remember { CalibrationAudioFeedback(context) }
+
+    LaunchedEffect(typingStatusHint) {
+        if (typingStatusHint.isNotEmpty()) {
+            delay(2000)
+            typingStatusHint = ""
+        }
+    }
 
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     DisposableEffect(context) {
@@ -466,6 +479,9 @@ fun BlinkMorseUI() {
         if (screenChanged) {
             morseDecoderHolder[0]?.clear()
             adaptiveThreshold.clearStagedBlinks()
+            typingHoldStage = TypingHoldStage.NONE
+            typingHoldLabel = ""
+            isDecoderTimeoutPaused = false
         }
     }
 
@@ -703,81 +719,126 @@ fun BlinkMorseUI() {
                             if (blinkResult.blinkStarted) {
                                 calibrationHoldStage = CalibrationHoldStage.NONE
                                 calibrationHoldLabel = ""
+                                typingHoldStage = TypingHoldStage.NONE
+                                typingHoldLabel = ""
+                                isDecoderTimeoutPaused = false
                             }
 
-                            // Live eyes-closed calibration guidance:
+                            // Live eyes-closed guidance:
+                            // Calibration:
                             // - 0..189 ms: silent dead-zone (involuntary blinks pass silently)
                             // - >=350 ms during CALIBRATING_LONG: deep low tone locks in a valid dash
                             // - >2000 ms during calibration: descending chime + hands-free undo of last sample
+                            // Main Workspace (READY_TYPING):
+                            // - 0..189 ms: silent dead-zone (decoder timeout untouched)
+                            // - >=190 ms: pause decoder timeout so held blinks/undos never prematurely decode
+                            // - >=adaptiveThreshold.threshold: warm deep 392 Hz tone locks in a Dash mid-hold
+                            // - >2000 ms: descending chime + hands-free undo of last buffered symbol (or rest cancel)
                             val holdMs = blinkResult.currentHoldDurationMs
-                            if (blinkResult.isClosed && holdMs != null &&
-                                (appState == AppState.CALIBRATING_SHORT || appState == AppState.CALIBRATING_LONG)
-                            ) {
-                                val (nextStage, holdEvent) = CalibrationGuard.evaluateHoldStage(
-                                    appState = appState,
-                                    holdDurationMs = holdMs,
-                                    currentStage = calibrationHoldStage
-                                )
-                                calibrationHoldStage = nextStage
+                            if (blinkResult.isClosed && holdMs != null) {
+                                if (appState == AppState.CALIBRATING_SHORT || appState == AppState.CALIBRATING_LONG) {
+                                    val (nextStage, holdEvent) = CalibrationGuard.evaluateHoldStage(
+                                        appState = appState,
+                                        holdDurationMs = holdMs,
+                                        currentStage = calibrationHoldStage
+                                    )
+                                    calibrationHoldStage = nextStage
 
-                                when (holdEvent) {
-                                    CalibrationHoldEvent.LOCKED_LONG -> {
-                                        calibrationAudioFeedback.playLongLock()
-                                        calibrationHoldLabel = "DASH LOCKED — OPEN EYES"
-                                    }
-                                    CalibrationHoldEvent.TRIGGER_UNDO -> {
-                                        calibrationAudioFeedback.playUndoChime()
-                                        if (appState == AppState.CALIBRATING_SHORT) {
-                                            val removed = adaptiveThreshold.popLastShortSample()
-                                            if (removed != null) {
-                                                shortCalibCount = (shortCalibCount - 1).coerceAtLeast(0)
-                                                if (currentSymbols.isNotEmpty()) {
-                                                    currentSymbols = currentSymbols.dropLast(1)
+                                    when (holdEvent) {
+                                        CalibrationHoldEvent.LOCKED_LONG -> {
+                                            calibrationAudioFeedback.playLongLock()
+                                            calibrationHoldLabel = "DASH LOCKED — OPEN EYES"
+                                        }
+                                        CalibrationHoldEvent.TRIGGER_UNDO -> {
+                                            calibrationAudioFeedback.playUndoChime()
+                                            if (appState == AppState.CALIBRATING_SHORT) {
+                                                val removed = adaptiveThreshold.popLastShortSample()
+                                                if (removed != null) {
+                                                    shortCalibCount = (shortCalibCount - 1).coerceAtLeast(0)
+                                                    if (currentSymbols.isNotEmpty()) {
+                                                        currentSymbols = currentSymbols.dropLast(1)
+                                                    }
+                                                    if (shortSampleDurations.isNotEmpty()) {
+                                                        shortSampleDurations = shortSampleDurations.dropLast(1)
+                                                    }
+                                                    calibrationHoldLabel = "UNDID LAST SHORT (${removed.toLong()}ms)"
+                                                    calibrationStatusHint = "Undid short blink (${removed.toLong()}ms)"
+                                                    updateUIState(
+                                                        AppState.CALIBRATING_SHORT,
+                                                        "Perform 10 short blinks (dots) [$shortCalibCount/10]"
+                                                    )
+                                                    Log.d("BlinkMorse", "Hands-free undo popped short sample: ${removed.toLong()} ms")
+                                                } else {
+                                                    calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
+                                                    calibrationStatusHint = "Rest hold — no short blinks to undo"
                                                 }
-                                                if (shortSampleDurations.isNotEmpty()) {
-                                                    shortSampleDurations = shortSampleDurations.dropLast(1)
+                                            } else if (appState == AppState.CALIBRATING_LONG) {
+                                                val removed = adaptiveThreshold.popLastLongSample()
+                                                if (removed != null) {
+                                                    longCalibCount = (longCalibCount - 1).coerceAtLeast(0)
+                                                    if (currentSymbols.isNotEmpty()) {
+                                                        currentSymbols = currentSymbols.dropLast(1)
+                                                    }
+                                                    if (longSampleDurations.isNotEmpty()) {
+                                                        longSampleDurations = longSampleDurations.dropLast(1)
+                                                    }
+                                                    calibrationHoldLabel = "UNDID LAST LONG (${removed.toLong()}ms)"
+                                                    calibrationStatusHint = "Undid long blink (${removed.toLong()}ms)"
+                                                    updateUIState(
+                                                        AppState.CALIBRATING_LONG,
+                                                        "Now perform 10 long blinks (dashes) [$longCalibCount/10]"
+                                                    )
+                                                    Log.d("BlinkMorse", "Hands-free undo popped long sample: ${removed.toLong()} ms")
+                                                } else {
+                                                    calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
+                                                    calibrationStatusHint = "Rest hold — no long blinks to undo"
                                                 }
-                                                calibrationHoldLabel = "UNDID LAST SHORT (${removed.toLong()}ms)"
-                                                calibrationStatusHint = "Undid short blink (${removed.toLong()}ms)"
-                                                updateUIState(
-                                                    AppState.CALIBRATING_SHORT,
-                                                    "Perform 10 short blinks (dots) [$shortCalibCount/10]"
-                                                )
-                                                Log.d("BlinkMorse", "Hands-free undo popped short sample: ${removed.toLong()} ms")
-                                            } else {
-                                                calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
-                                                calibrationStatusHint = "Rest hold — no short blinks to undo"
-                                            }
-                                        } else if (appState == AppState.CALIBRATING_LONG) {
-                                            val removed = adaptiveThreshold.popLastLongSample()
-                                            if (removed != null) {
-                                                longCalibCount = (longCalibCount - 1).coerceAtLeast(0)
-                                                if (currentSymbols.isNotEmpty()) {
-                                                    currentSymbols = currentSymbols.dropLast(1)
-                                                }
-                                                if (longSampleDurations.isNotEmpty()) {
-                                                    longSampleDurations = longSampleDurations.dropLast(1)
-                                                }
-                                                calibrationHoldLabel = "UNDID LAST LONG (${removed.toLong()}ms)"
-                                                calibrationStatusHint = "Undid long blink (${removed.toLong()}ms)"
-                                                updateUIState(
-                                                    AppState.CALIBRATING_LONG,
-                                                    "Now perform 10 long blinks (dashes) [$longCalibCount/10]"
-                                                )
-                                                Log.d("BlinkMorse", "Hands-free undo popped long sample: ${removed.toLong()} ms")
-                                            } else {
-                                                calibrationHoldLabel = "REST HOLD — NOTHING TO UNDO"
-                                                calibrationStatusHint = "Rest hold — no long blinks to undo"
                                             }
                                         }
+                                        CalibrationHoldEvent.NONE -> Unit
                                     }
-                                    CalibrationHoldEvent.NONE -> Unit
+                                } else if (appState == AppState.READY_TYPING) {
+                                    val (nextStage, holdEvent) = TypingGuard.evaluateHoldStage(
+                                        holdDurationMs = holdMs,
+                                        dashThresholdMs = adaptiveThreshold.threshold,
+                                        currentStage = typingHoldStage
+                                    )
+                                    typingHoldStage = nextStage
+
+                                    // Pause character timeout once hold clears involuntary dead-zone
+                                    if (nextStage != TypingHoldStage.NONE && !isDecoderTimeoutPaused) {
+                                        isDecoderTimeoutPaused = true
+                                        morseDecoder.pauseTimeout()
+                                    }
+
+                                    when (holdEvent) {
+                                        TypingHoldEvent.LOCKED_DASH -> {
+                                            calibrationAudioFeedback.playLongLock()
+                                            typingHoldLabel = "DASH LOCKED — OPEN EYES"
+                                        }
+                                        TypingHoldEvent.TRIGGER_UNDO_OR_CANCEL -> {
+                                            calibrationAudioFeedback.playUndoChime()
+                                            if (!isTest1Active && morseDecoder.currentSequence.isNotEmpty()) {
+                                                val removed = morseDecoder.popLastSymbol(restartTimeout = false)
+                                                adaptiveThreshold.popLastStagedBlink()
+                                                val symbolLabel = if (removed == "-") "DASH (-)" else "DOT (.)"
+                                                typingHoldLabel = "UNDID LAST $symbolLabel"
+                                                typingStatusHint = "Undid $symbolLabel"
+                                                Log.d("BlinkMorse", "Hands-free undo popped buffered symbol: $removed")
+                                            } else {
+                                                typingHoldLabel = "CANCELLED / REST HOLD"
+                                                typingStatusHint = "Cancelled / Rest hold"
+                                                Log.d("BlinkMorse", "Hold >2s cancelled current blink in workspace.")
+                                            }
+                                        }
+                                        TypingHoldEvent.ENTERED_DELIBERATE_HOLD,
+                                        TypingHoldEvent.NONE -> Unit
+                                    }
                                 }
                             }
 
                             if (blinkResult.blinkEnded && blinkResult.durationMs != null) {
                                 val duration = blinkResult.durationMs
-                                lastBlinkDuration = duration
 
                                 when (appState) {
                                     AppState.CALIBRATING_SHORT -> {
@@ -790,6 +851,7 @@ fun BlinkMorseUI() {
                                                 )
                                             }
                                             CalibrationReleaseOutcome.ACCEPTED_SHORT -> {
+                                                lastBlinkDuration = duration
                                                 adaptiveThreshold.seedShortSample(duration.toFloat())
                                                 shortCalibCount++
                                                 shortSampleDurations = shortSampleDurations + duration
@@ -820,6 +882,7 @@ fun BlinkMorseUI() {
                                                 }
                                             }
                                             CalibrationReleaseOutcome.REJECTED_TOO_LONG_FOR_SHORT -> {
+                                                lastBlinkDuration = duration
                                                 // Too long for a short blink! Reject & warn
                                                 calibrationAudioFeedback.playRejectWarning()
                                                 calibrationStatusHint = "Too long for dot (${duration}ms) — blink quicker"
@@ -838,6 +901,7 @@ fun BlinkMorseUI() {
                                                 )
                                             }
                                             CalibrationReleaseOutcome.ACCEPTED_LONG -> {
+                                                lastBlinkDuration = duration
                                                 adaptiveThreshold.seedLongSample(duration.toFloat())
                                                 longCalibCount++
                                                 longSampleDurations = longSampleDurations + duration
@@ -891,6 +955,7 @@ fun BlinkMorseUI() {
                                                 }
                                             }
                                             CalibrationReleaseOutcome.REJECTED_TOO_SHORT_FOR_LONG -> {
+                                                lastBlinkDuration = duration
                                                 // Too short for a long blink (190-349 ms)! Reject & warn
                                                 calibrationAudioFeedback.playRejectWarning()
                                                 calibrationStatusHint = "Too short for dash (${duration}ms) — hold until low tone"
@@ -903,65 +968,91 @@ fun BlinkMorseUI() {
                                         // Block further blinks until user resets
                                     }
                                     AppState.READY_TYPING -> {
-                                        val symbol = adaptiveThreshold.classifyAndAdapt(duration)
-                                        val seqToLog = morseDecoder.currentSequence + symbol
+                                        when (TypingGuard.classifyRelease(duration, adaptiveThreshold.threshold)) {
+                                            TypingReleaseOutcome.IGNORED_DEAD_ZONE -> {
+                                                // Involuntary blink (<190 ms): pass silently with no sound, flash, or symbol
+                                                Log.d(
+                                                    "BlinkMorse",
+                                                    "Ignored involuntary blink in dead-zone during typing: $duration ms"
+                                                )
+                                            }
+                                            TypingReleaseOutcome.ACCEPTED_DOT,
+                                            TypingReleaseOutcome.ACCEPTED_DASH -> {
+                                                lastBlinkDuration = duration
+                                                val symbol = adaptiveThreshold.classifyAndAdapt(duration)
+                                                val seqToLog = morseDecoder.currentSequence + symbol
 
-                                        val symbolAccepted = morseDecoder.addSymbol(symbol)
+                                                isDecoderTimeoutPaused = false
+                                                val symbolAccepted = morseDecoder.addSymbol(symbol)
 
-                                        sessionLogger.logBlink(
-                                            charAttemptIndex = decodedText.length + 1,
-                                            targetChar = if (isTest1Active && decodedText.length < TEST_1_TARGET_STRING.length) TEST_1_TARGET_STRING[decodedText.length] else '?',
-                                            durationMs = duration,
-                                            shortCenter = adaptiveThreshold.shortCenter,
-                                            longCenter = adaptiveThreshold.longCenter,
-                                            threshold = adaptiveThreshold.threshold,
-                                            characterGapMs = characterGapMs,
-                                            symbol = symbol,
-                                            adaptation = adaptiveThreshold.lastAdaptation,
-                                            stagedSequence = seqToLog
-                                        )
+                                                sessionLogger.logBlink(
+                                                    charAttemptIndex = decodedText.length + 1,
+                                                    targetChar = if (isTest1Active && decodedText.length < TEST_1_TARGET_STRING.length) TEST_1_TARGET_STRING[decodedText.length] else '?',
+                                                    durationMs = duration,
+                                                    shortCenter = adaptiveThreshold.shortCenter,
+                                                    longCenter = adaptiveThreshold.longCenter,
+                                                    threshold = adaptiveThreshold.threshold,
+                                                    characterGapMs = characterGapMs,
+                                                    symbol = symbol,
+                                                    adaptation = adaptiveThreshold.lastAdaptation,
+                                                    stagedSequence = seqToLog
+                                                )
 
-                                        if (!symbolAccepted) {
-                                            // Standard Mode: 7-blink abort wipes staging.
-                                            // (Strict Mode never enters here because it returns true)
-                                            adaptiveThreshold.clearStagedBlinks()
-                                        } else {
-                                            // Normal Blink -> Play Dot/Dash
-                                            coroutineScope.launch(Dispatchers.Default) {
-                                                if (symbol == ".") {
-                                                    toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 100)
-                                                } else if (symbol == "-") {
-                                                    toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 300)
+                                                if (!symbolAccepted) {
+                                                    // Standard Mode: 7-blink abort wipes staging.
+                                                    // (Strict Mode never enters here because it returns true)
+                                                    adaptiveThreshold.clearStagedBlinks()
+                                                } else {
+                                                    // Ballistic dot confirms on eye-open (880 Hz).
+                                                    // Dash already cued mid-hold (392 Hz); fallback fires only if frame drop skipped it.
+                                                    if (symbol == ".") {
+                                                        calibrationAudioFeedback.playShortConfirm()
+                                                    } else if (symbol == "-" && typingHoldStage < TypingHoldStage.DASH_LOCKED) {
+                                                        calibrationAudioFeedback.playLongLock()
+                                                    }
+
+                                                    // Trigger Visual Flash
+                                                    isFlashing = true
+                                                    coroutineScope.launch {
+                                                        delay(150)
+                                                        isFlashing = false
+                                                    }
                                                 }
-                                            }
-                                            
-                                            // Trigger Visual Flash
-                                            isFlashing = true
-                                            coroutineScope.launch {
-                                                delay(150)
-                                                isFlashing = false
-                                            }
-                                        }
 
-                                        thresholdInfo = String.format(
-                                            Locale.US,
-                                            "Threshold: %.0f ms | Short: %.0f ms | Long: %.0f ms",
-                                            adaptiveThreshold.threshold,
-                                            adaptiveThreshold.shortCenter,
-                                            adaptiveThreshold.longCenter
-                                        )
+                                                thresholdInfo = String.format(
+                                                    Locale.US,
+                                                    "Threshold: %.0f ms | Short: %.0f ms | Long: %.0f ms",
+                                                    adaptiveThreshold.threshold,
+                                                    adaptiveThreshold.shortCenter,
+                                                    adaptiveThreshold.longCenter
+                                                )
+                                            }
+                                            TypingReleaseOutcome.IGNORED_OUT_OF_RANGE -> Unit
+                                        }
                                     }
                                 }
                             }
 
                             if (!blinkResult.isClosed) {
+                                if (isDecoderTimeoutPaused) {
+                                    isDecoderTimeoutPaused = false
+                                    morseDecoder.resumeTimeout()
+                                }
                                 calibrationHoldStage = CalibrationHoldStage.NONE
                                 calibrationHoldLabel = ""
+                                typingHoldStage = TypingHoldStage.NONE
+                                typingHoldLabel = ""
                             }
                         } else {
                             blinkDetector.reset()
+                            if (isDecoderTimeoutPaused) {
+                                isDecoderTimeoutPaused = false
+                                morseDecoder.resumeTimeout()
+                            }
                             calibrationHoldStage = CalibrationHoldStage.NONE
                             calibrationHoldLabel = ""
+                            typingHoldStage = TypingHoldStage.NONE
+                            typingHoldLabel = ""
                         }
                     }
                 }
@@ -1101,6 +1192,9 @@ fun BlinkMorseUI() {
             thresholdInfo = thresholdInfo,
             keypadMode = keypadMode,
             onModeChange = { keypadMode = it },
+            isFlashing = isFlashing,
+            holdFeedbackLabel = typingHoldLabel,
+            statusHint = typingStatusHint,
             cameraView = cameraViewComposable,
             onNavigateToHelp = { navigateToScreen("help") },
             onNavigateToMenu = { navigateToScreen("menu") }
@@ -1141,6 +1235,10 @@ fun BlinkMorseUI() {
                 calibrationHoldStage = CalibrationHoldStage.NONE
                 calibrationStatusHint = ""
                 calibrationHoldLabel = ""
+                typingHoldStage = TypingHoldStage.NONE
+                typingHoldLabel = ""
+                typingStatusHint = ""
+                isDecoderTimeoutPaused = false
                 currentSymbols = ""
                 thresholdInfo = "Threshold: --- | Short: --- | Long: ---"
                 updateUIState(AppState.CALIBRATING_SHORT, "Perform 10 short blinks (dots) [0/10]")

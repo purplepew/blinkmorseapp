@@ -18,6 +18,7 @@ class AdaptiveThreshold(
 
     private val stagedShorts = mutableListOf<Float>()
     private val stagedLongs = mutableListOf<Float>()
+    private val stagedHistory = mutableListOf<String>()
 
     var shortCenter: Float = 0f
         private set
@@ -77,15 +78,27 @@ class AdaptiveThreshold(
 
         if (duration < lowerBoundary) {
             stagedShorts.add(duration)
+            stagedHistory.add(".")
             lastAdaptation = "Staged Short"
         } else if (duration > upperBoundary) {
             stagedLongs.add(duration)
+            stagedHistory.add("-")
             lastAdaptation = "Staged Long"
         } else {
+            stagedHistory.add("M")
             lastAdaptation = "Ignored (Margin)"
         }
 
         return symbol
+    }
+
+    fun popLastStagedBlink(): Boolean {
+        if (stagedHistory.isEmpty()) return false
+        when (stagedHistory.removeAt(stagedHistory.lastIndex)) {
+            "." -> if (stagedShorts.isNotEmpty()) stagedShorts.removeAt(stagedShorts.lastIndex)
+            "-" -> if (stagedLongs.isNotEmpty()) stagedLongs.removeAt(stagedLongs.lastIndex)
+        }
+        return true
     }
 
     fun commitStagedBlinks() {
@@ -97,6 +110,7 @@ class AdaptiveThreshold(
     fun clearStagedBlinks() {
         stagedShorts.clear()
         stagedLongs.clear()
+        stagedHistory.clear()
     }
 
     private fun update() {
