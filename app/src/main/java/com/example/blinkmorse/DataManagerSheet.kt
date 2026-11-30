@@ -165,7 +165,7 @@ fun showDataManagerBottomSheet(context: Context) {
             val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(it)
             val displayMetrics = context.resources.displayMetrics
             val screenHeight = displayMetrics.heightPixels
-            behavior.maxHeight = (screenHeight * 0.45).toInt()
+            behavior.maxHeight = (screenHeight * 0.60).toInt()
             behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         }
     }

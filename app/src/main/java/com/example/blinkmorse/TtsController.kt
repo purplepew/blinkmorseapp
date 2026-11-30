@@ -8,20 +8,44 @@ class TtsController(
     context: Context,
     initialLanguage: TextAssistLanguage,
 ) {
-    private var preferredLanguage = initialLanguage
-    private var tts: TextToSpeech? = TextToSpeech(context) { status ->
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.let { speech ->
-                applyPreferredLanguage(preferredLanguage)
-                speech.setSpeechRate(0.80f)
-                speech.setPitch(0.95f)
+    @Volatile
+    private var preferredLanguage: TextAssistLanguage = initialLanguage
+
+    @Volatile
+    private var isInitialized: Boolean = false
+
+    @Volatile
+    private var isShutdown: Boolean = false
+
+    @Volatile
+    private var tts: TextToSpeech? = null
+
+    init {
+        var engine: TextToSpeech? = null
+        engine = TextToSpeech(context) { status ->
+            val currentEngine = tts ?: engine
+            if (status == TextToSpeech.SUCCESS && !isShutdown && currentEngine != null) {
+                isInitialized = true
+                applyTtsLocale(
+                    currentEngine,
+                    TextCorrector.resolveTtsLanguageTag(preferredLanguage, ""),
+                )
+                currentEngine.setSpeechRate(0.80f)
+                currentEngine.setPitch(0.95f)
             }
         }
+        tts = engine
     }
 
     fun applyPreferredLanguage(language: TextAssistLanguage) {
         preferredLanguage = language
-        applyTtsLocale(tts, TextCorrector.resolveTtsLanguageTag(language, ""))
+        val currentEngine = tts
+        if (isInitialized && !isShutdown && currentEngine != null) {
+            applyTtsLocale(
+                currentEngine,
+                TextCorrector.resolveTtsLanguageTag(language, ""),
+            )
+        }
     }
 
     fun speak(
@@ -30,18 +54,23 @@ class TtsController(
         textAssistLanguage: TextAssistLanguage,
         forcedLanguageTag: String? = null,
     ) {
+        val currentEngine = tts
+        if (!isInitialized || isShutdown || currentEngine == null) return
         val requestedTag =
             forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text)
-        val effectiveLanguageTag = applyTtsLocale(tts, requestedTag)
+        val effectiveLanguageTag = applyTtsLocale(currentEngine, requestedTag)
         val normalizedText = TtsTextNormalizer.normalizeForSpeech(text, effectiveLanguageTag)
         val textToSpeak = normalizedText.ifBlank { text }
-        tts?.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        currentEngine.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
 
     fun shutdown() {
-        tts?.stop()
-        tts?.shutdown()
+        isShutdown = true
+        isInitialized = false
+        val currentEngine = tts
         tts = null
+        currentEngine?.stop()
+        currentEngine?.shutdown()
     }
 
     private fun applyTtsLocale(tts: TextToSpeech?, languageTag: String): String {
