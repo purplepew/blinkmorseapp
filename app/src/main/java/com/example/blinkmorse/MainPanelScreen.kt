@@ -1,11 +1,9 @@
 package com.example.blinkmorse
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -13,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -257,29 +254,10 @@ fun MainPanelScreen(
             }
 
             // Bottom Right: Face Tracking Indicator
-            Row(
+            FaceTrackingStatusBadge(
+                faceDetectedState = faceDetectedState,
                 modifier = Modifier.align(Alignment.BottomEnd),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-                val alpha by infiniteTransition.animateFloat(
-                    initialValue = 1f, targetValue = 0.3f,
-                    animationSpec = infiniteRepeatable(animation = tween(600), repeatMode = RepeatMode.Reverse),
-                    label = "alpha",
-                )
-                val dotColor = if (faceDetectedState == true) SolarAccent.copy(alpha = alpha) else Color.Red.copy(alpha = alpha)
-                Box(
-                    modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor),
-                )
-                Text(
-                    text = if (faceDetectedState == true) "FACE ACTIVE" else "FACE LOST",
-                    color = dotColor,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                )
-            }
+            )
         }
 
         // Middle Section: Buffer Capsule

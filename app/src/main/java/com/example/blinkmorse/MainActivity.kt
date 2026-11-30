@@ -57,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.Executors
 
 const val TEST_1_TARGET_LENGTH = 45
@@ -370,6 +373,9 @@ fun BlinkMorseUI() {
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val blinkDetector = remember { BlinkDetector() }
+    val blinkDetectorLock = remember { Any() }
+    val lastFrameFaceDetected = remember { AtomicReference<Boolean?>(null) }
+    val isMenuVisible = remember { AtomicBoolean(false) }
     val adaptiveThreshold = remember { AdaptiveThreshold() }
     val sessionLogger = remember { SessionLogger() }
     
@@ -378,6 +384,7 @@ fun BlinkMorseUI() {
     
     var hasSavedCalibration by remember { mutableStateOf(hasCalibration) }
     var currentScreen by rememberSaveable { mutableStateOf(if (hasCalibration) "main" else "intro") }
+    SideEffect { isMenuVisible.set(currentScreen == "menu") }
     var appState by remember { mutableStateOf(if (hasCalibration) AppState.READY_TYPING else AppState.CALIBRATING_SHORT) }
     var promptMessage by remember { mutableStateOf(if (hasCalibration) "Typing Mode" else "Perform $CALIBRATION_BLINK_TARGET short blinks (dots) [0/$CALIBRATION_BLINK_TARGET]") }
 
@@ -449,7 +456,7 @@ fun BlinkMorseUI() {
     LaunchedEffect(typingStatusHint, clearConfirmState.armedAtMs) {
         if (typingStatusHint.isNotEmpty()) {
             val hint = typingStatusHint
-            delay(if (hint == "TAP CLEAR AGAIN TO ERASE") CLEAR_CONFIRM_WINDOW_MS else 2000L)
+            delay(if (hint == CLEAR_CONFIRM_HINT) CLEAR_CONFIRM_WINDOW_MS else 2000L)
             if (typingStatusHint == hint) typingStatusHint = ""
         }
     }
@@ -889,13 +896,43 @@ fun BlinkMorseUI() {
                     isFaceDetected: Boolean,
                     ear: Float?
                 ) {
+                    var wasClosed = false
+                    var frameBlinkResult: BlinkDetector.BlinkResult? = null
+                    synchronized(blinkDetectorLock) {
+                        wasClosed = blinkDetector.isClosed
+                        frameBlinkResult = if (isFaceDetected && ear != null) {
+                            blinkDetector.update(ear)
+                        } else {
+                            blinkDetector.reset()
+                            if (wasClosed) {
+                                BlinkDetector.BlinkResult(
+                                    isClosed = false,
+                                    blinkStarted = false,
+                                    blinkEnded = false,
+                                    durationMs = null,
+                                )
+                            } else null
+                        }
+                    }
+                    val previousFaceDetected = lastFrameFaceDetected.getAndSet(isFaceDetected)
+                    val blinkResultForFrame = frameBlinkResult
+                    if (!FrameDispatchGuard.shouldDispatchToMain(
+                            previousFaceDetected,
+                            isFaceDetected,
+                            wasClosed,
+                            blinkResultForFrame,
+                        )
+                    ) {
+                        return
+                    }
+
                     coroutineScope.launch(Dispatchers.Main) {
                         if (faceDetectedState != isFaceDetected) {
                             faceDetectedState = isFaceDetected
                         }
 
-                        if (isFaceDetected && ear != null) {
-                            val blinkResult = blinkDetector.update(ear)
+                        if (isFaceDetected && blinkResultForFrame != null) {
+                            val blinkResult = blinkResultForFrame
 
                             if (blinkResult.blinkStarted) {
                                 calibrationHoldStage = CalibrationHoldStage.NONE
@@ -1228,7 +1265,6 @@ fun BlinkMorseUI() {
                                 typingHoldLabel = ""
                             }
                         } else {
-                            blinkDetector.reset()
                             if (isDecoderTimeoutPaused) {
                                 isDecoderTimeoutPaused = false
                                 morseDecoder.resumeTimeout()
@@ -1287,6 +1323,7 @@ fun BlinkMorseUI() {
                             .build()
 
                         val imageAnalysis = ImageAnalysis.Builder()
+                            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                             .setResolutionSelector(resolutionSelector)
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .build()
@@ -1298,7 +1335,12 @@ fun BlinkMorseUI() {
                             frameCount++
                             val now = System.currentTimeMillis()
                             if (now - lastFpsTime >= 1000) {
-                                currentFps = frameCount
+                                val fps = frameCount
+                                if (isMenuVisible.get()) {
+                                    coroutineScope.launch(Dispatchers.Main) {
+                                        if (isMenuVisible.get()) currentFps = fps
+                                    }
+                                }
                                 frameCount = 0
                                 lastFpsTime = now
                             }

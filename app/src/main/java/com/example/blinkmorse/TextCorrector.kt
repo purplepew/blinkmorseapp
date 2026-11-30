@@ -19,6 +19,9 @@ data class TextCorrectionResult(
 )
 
 object TextCorrector {
+    private val TRAILING_ALPHA_TOKEN_REGEX = Regex("(?:^|\\s)([A-Za-z]+)$")
+    private val WORD_TOKEN_REGEX = Regex("[A-Za-z]+")
+
     private val morseCodes = ('A'..'Z').associateWith { letter ->
         MorseDecoder.MORSE_MAP.entries.first { it.value == letter.toString() }.key
     }
@@ -47,7 +50,7 @@ object TextCorrector {
         if (language == TextAssistLanguage.OFF) {
             return TextCorrectionResult(currentText + if (appendSpace) " " else "", null)
         }
-        val tokenMatch = Regex("(?:^|\\s)([A-Za-z]+)$").find(currentText)
+        val tokenMatch = TRAILING_ALPHA_TOKEN_REGEX.find(currentText)
         val token = tokenMatch?.groupValues?.get(1) ?: return TextCorrectionResult(
             currentText + if (appendSpace) " " else "",
             null,
@@ -95,7 +98,7 @@ object TextCorrector {
 
         var filipino = 0
         var english = 0
-        Regex("[A-Za-z]+").findAll(spokenText).forEach { match ->
+        WORD_TOKEN_REGEX.findAll(spokenText).forEach { match ->
             val word = match.value.uppercase(Locale.ROOT)
             val inFilipino = word in ShortcutDictionary.FIL_WORDS
             val inEnglish = word in ShortcutDictionary.EN_WORDS

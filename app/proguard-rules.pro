@@ -12,10 +12,17 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep source and line information for readable crash stack traces.
+-keepattributes SourceFile,LineNumberTable
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# MediaPipe Tasks uses JNI and reflective task/model infrastructure.
+-keep class com.google.mediapipe.** { *; }
+-keepclasseswithmembers,includedescriptorclasses class * {
+    native <methods>;
+}
+
+# Preserve protobuf message and builder APIs used by MediaPipe Tasks.
+-keep class com.google.protobuf.** { *; }
+
+# Preserve CameraX providers and implementation classes loaded through services.
+-keep class androidx.camera.** { *; }

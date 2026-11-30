@@ -38,6 +38,14 @@ fun ShortcutsPanelScreen(
         )
     }
     val filters = listOf(null to "ALL", ShortcutLanguage.EN to "EN", ShortcutLanguage.FIL to "FIL")
+    val groupedEntries = remember(selectedLanguage) {
+        ShortcutCategory.values().mapNotNull { category ->
+            val entries = ShortcutDictionary.entries.filter {
+                it.category == category && (selectedLanguage == null || it.language == selectedLanguage)
+            }
+            if (entries.isEmpty()) null else category to entries
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -121,57 +129,52 @@ fun ShortcutsPanelScreen(
                     .padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                ShortcutCategory.values().forEach { category ->
-                    val categoryEntries = ShortcutDictionary.entries.filter {
-                        it.category == category && (selectedLanguage == null || it.language == selectedLanguage)
+                groupedEntries.forEach { (category, categoryEntries) ->
+                    item(key = "category-${category.name}") {
+                        Text(
+                            text = category.displayTitle,
+                            color = SolarAccent2,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(SolarKeyBg)
+                                .border(1.dp, SolarLine, RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                        )
                     }
-                    if (categoryEntries.isNotEmpty()) {
-                        item(key = "category-${category.name}") {
+                    items(
+                        items = categoryEntries,
+                        key = { "${it.language}-${it.shortcut}" },
+                    ) { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = category.displayTitle,
-                                color = SolarAccent2,
-                                fontSize = 10.sp,
+                                text = entry.shortcut,
+                                color = SolarInk,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(SolarKeyBg)
-                                    .border(1.dp, SolarLine, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.width(64.dp),
                             )
-                        }
-                        items(
-                            items = categoryEntries,
-                            key = { "${it.language}-${it.shortcut}" },
-                        ) { entry ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = entry.shortcut,
-                                    color = SolarInk,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.width(64.dp),
-                                )
-                                Text(
-                                    text = "→  ${entry.expansion}",
-                                    color = SolarInk,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = entry.language.name,
-                                    color = SolarMuted,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
+                            Text(
+                                text = "→  ${entry.expansion}",
+                                color = SolarInk,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = entry.language.name,
+                                color = SolarMuted,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
                         }
                     }
                 }
