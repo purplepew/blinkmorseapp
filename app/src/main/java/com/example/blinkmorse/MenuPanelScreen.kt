@@ -34,6 +34,7 @@ fun MenuPanelScreen(
     onToggleTouchInput: () -> Unit = {},
     onCharacterGapChange: (Long) -> Unit = {},
     onTextAssistLanguageChange: (TextAssistLanguage) -> Unit = {},
+    onHistoryClick: () -> Unit = {},
     onShortcutsGuideClick: () -> Unit = {},
     onTest1Click: () -> Unit,
     onDataManagerClick: () -> Unit,
@@ -312,6 +313,27 @@ fun MenuPanelScreen(
                                 }
                             }
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SolarKeyBg)
+                            .border(1.dp, SolarLine, RoundedCornerShape(10.dp))
+                            .clickable { onHistoryClick() }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "COMMUNICATION HISTORY",
+                            color = SolarAccent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))

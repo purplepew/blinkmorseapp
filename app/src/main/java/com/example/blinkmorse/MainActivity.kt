@@ -243,7 +243,10 @@ fun BlinkMorseUI() {
     var isDecoderTimeoutPaused by remember { mutableStateOf(false) }
 
     var currentSymbols by remember { mutableStateOf("") }
-    var decodedText by remember { mutableStateOf("") }
+    var decodedText by remember { mutableStateOf(appPreferences.savedBoardText) }
+    var hasPatientBlinkInActiveLine by remember { mutableStateOf(appPreferences.savedBoardHasPatientBlink) }
+    var historyEntries by remember { mutableStateOf(CommunicationHistoryStore.load(context)) }
+
     var thresholdInfo by remember {
         mutableStateOf(
             if (hasCalibration) {
@@ -261,6 +264,14 @@ fun BlinkMorseUI() {
     }
     var faceDetectedState by remember { mutableStateOf<Boolean?>(null) }
     var isTest1Active by remember { mutableStateOf(false) }
+
+    // Persist decodedText and hasPatientBlinkInActiveLine
+    LaunchedEffect(decodedText, hasPatientBlinkInActiveLine, isTest1Active) {
+        if (!isTest1Active) {
+            appPreferences.savedBoardText = decodedText
+            appPreferences.savedBoardHasPatientBlink = hasPatientBlinkInActiveLine
+        }
+    }
     var lastBlinkDuration by remember { mutableStateOf<Long?>(null) }
     var currentFps by remember { mutableIntStateOf(0) }
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
@@ -327,7 +338,7 @@ fun BlinkMorseUI() {
         decoder.decoderMode = when (screen) {
             "help" -> DecoderMode.QUICK_RESPONSE
             "menu" -> DecoderMode.MENU
-            "shortcuts" -> DecoderMode.SHORTCUTS
+            "shortcuts", "history" -> DecoderMode.SHORTCUTS
             else -> DecoderMode.MAIN
         }
         decoder.isStrictMode = isTest1Active && screen == "main"
@@ -423,30 +434,51 @@ fun BlinkMorseUI() {
                     if (decodedText.isNotEmpty()) decodedText = decodedText.dropLast(1)
                     lastAppliedCorrection = null
                 }
+                if (BoardPhraseHelper.activeDraftLine(decodedText).isEmpty()) {
+                    hasPatientBlinkInActiveLine = false
+                }
                 Log.d("BlinkMorse", "BACKSPACE executed. Text is now: '$decodedText'")
             }
             "<SPEAK>" -> {
                 if (currentScreen == "main" && !isTest1Active) {
-                    val result = TextCorrector.processTrailingWord(decodedText, textAssistLanguage)
-                    decodedText = result.updatedText
-                    if (result.appliedCorrection != null) {
-                        lastAppliedCorrection = result.appliedCorrection
-                    }
-                    result.appliedCorrection?.let {
-                        typingStatusHint = "${it.originalToken} → ${it.correctedToken}"
+                    val prep = BoardPhraseHelper.prepareSpeak(decodedText, textAssistLanguage, true)
+                    
+                    if (prep.spokenPhrase.isEmpty()) {
+                        speakText("No text to speak", "BlinkMorseTTS", forcedLanguageTag = "en-US")
+                    } else {
+                        decodedText = prep.updatedBoardText
+                        lastAppliedCorrection = prep.appliedCorrection
+                        prep.appliedCorrection?.let {
+                            typingStatusHint = "${it.originalToken} → ${it.correctedToken}"
+                        }
+                        speakText(prep.spokenPhrase, "BlinkMorseTTS")
+                        
+                        if (fromBlink) {
+                            historyEntries = CommunicationHistoryStore.addSpoken(historyEntries, prep.spokenPhrase, System.currentTimeMillis())
+                            CommunicationHistoryStore.save(context, historyEntries)
+                        }
+                        hasPatientBlinkInActiveLine = false
                     }
                 } else {
                     lastAppliedCorrection = null
-                }
-                if (decodedText.isEmpty()) {
-                    speakText("No text to speak", "BlinkMorseTTS", forcedLanguageTag = "en-US")
-                } else {
-                    speakText(decodedText, "BlinkMorseTTS")
+                    if (decodedText.isEmpty()) {
+                        speakText("No text to speak", "BlinkMorseTTS", forcedLanguageTag = "en-US")
+                    } else {
+                        speakText(decodedText, "BlinkMorseTTS")
+                    }
                 }
             }
             "<CLEAR>" -> {
+                if (!isTest1Active) {
+                    val unspoken = BoardPhraseHelper.activeDraftLine(decodedText).trim()
+                    if (unspoken.isNotEmpty() && hasPatientBlinkInActiveLine) {
+                        historyEntries = CommunicationHistoryStore.addDraft(historyEntries, unspoken, System.currentTimeMillis())
+                        CommunicationHistoryStore.save(context, historyEntries)
+                    }
+                }
                 decodedText = ""
                 lastAppliedCorrection = null
+                hasPatientBlinkInActiveLine = false
                 Log.d("BlinkMorse", "CLEAR executed. Board reset.")
             }
             "<MENU>" -> {
@@ -459,70 +491,34 @@ fun BlinkMorseUI() {
             }
             "<TEST1>" -> toggleTest1()
             "<DATALOGS>" -> showDataManagerBottomSheet(context)
-            "<QUICK_SOS>" -> {
-                val sosMsg = "EMERGENCY HELP NEEDED!"
-                decodedText += "[$sosMsg] "
+            in QUICK_RESPONSE_ITEMS.map { it.command } -> {
+                val qr = QUICK_RESPONSE_ITEMS.first { it.command == decodedChar }
+                val spokenMsg = qr.description.removePrefix("Speak: ").removePrefix("EMERGENCY HELP NEEDED! (Auto-Speak)").trim().ifEmpty { "EMERGENCY HELP NEEDED!" }
+                val label = qr.name
+                
+                if (!isTest1Active) {
+                    decodedText = BoardPhraseHelper.appendQuickResponseTag(decodedText, "[$label]")
+                } else {
+                    decodedText += "[$label] "
+                }
                 lastAppliedCorrection = null
-                speakText(sosMsg, "QuickSOSTTS", forcedLanguageTag = "en-US")
-            }
-            "<YES>" -> {
-                decodedText += "[Yes] "
-                lastAppliedCorrection = null
-                speakText("Yes.", "YesTTS", forcedLanguageTag = "en-US")
-            }
-            "<NO>" -> {
-                decodedText += "[No] "
-                lastAppliedCorrection = null
-                speakText("No.", "NoTTS", forcedLanguageTag = "en-US")
-            }
-            "<REPOSITION>" -> {
-                val msg = "Please adjust my position or bed angle."
-                decodedText += "[Reposition] "
-                lastAppliedCorrection = null
-                speakText(msg, "RepositionTTS", forcedLanguageTag = "en-US")
-            }
-            "<PAIN>" -> {
-                val msg = "I am experiencing sharp pain."
-                decodedText += "[Pain Alert] "
-                lastAppliedCorrection = null
-                speakText(msg, "PainTTS", forcedLanguageTag = "en-US")
-            }
-            "<WATER>" -> {
-                val msg = "I need water."
-                decodedText += "[Need Water] "
-                lastAppliedCorrection = null
-                speakText(msg, "WaterTTS", forcedLanguageTag = "en-US")
-            }
-            "<TEMP>" -> {
-                val msg = "Adjust blanket or thermostat."
-                decodedText += "[Temperature] "
-                lastAppliedCorrection = null
-                speakText(msg, "TempTTS", forcedLanguageTag = "en-US")
-            }
-            "<WAIT>" -> {
-                val msg = "Thinking, please wait."
-                decodedText += "[Wait] "
-                lastAppliedCorrection = null
-                speakText(msg, "WaitTTS", forcedLanguageTag = "en-US")
-            }
-            "<PRIVACY>" -> {
-                val msg = "Quiet time alone, please."
-                decodedText += "[Privacy] "
-                lastAppliedCorrection = null
-                speakText(msg, "PrivacyTTS", forcedLanguageTag = "en-US")
-            }
-            "<FAMILY>" -> {
-                val msg = "I love you and thank you."
-                decodedText += "[Love/Thanks] "
-                lastAppliedCorrection = null
-                speakText(msg, "FamilyTTS", forcedLanguageTag = "en-US")
+                
+                if (fromBlink && !isTest1Active) {
+                    historyEntries = CommunicationHistoryStore.addQuickResponse(
+                        historyEntries, decodedChar, label, spokenMsg, System.currentTimeMillis()
+                    )
+                    CommunicationHistoryStore.save(context, historyEntries)
+                }
+                
+                speakText(spokenMsg, "${label.replace(" ", "")}TTS", forcedLanguageTag = "en-US")
+                hasPatientBlinkInActiveLine = false
             }
             "<TOGGLE_KEYPAD>" -> {
                 keypadMode = if (keypadMode == KeypadMode.ABC) KeypadMode.NUMBERS else KeypadMode.ABC
                 Log.d("BlinkMorse", "Keypad mode toggled via Morse command to: $keypadMode")
             }
             "<CLOSE>" -> {
-                if (currentScreen == "menu" || currentScreen == "help" || currentScreen == "shortcuts") {
+                if (currentScreen in setOf("menu", "help", "shortcuts", "history")) {
                     navigateToScreen("main")
                     Log.d("BlinkMorse", "Modal closed via Morse command.")
                 }
@@ -539,6 +535,7 @@ fun BlinkMorseUI() {
                     decodedText += decodedChar
                     lastAppliedCorrection = null
                 }
+                if (fromBlink) hasPatientBlinkInActiveLine = true
             }
         }
 
@@ -660,11 +657,11 @@ fun BlinkMorseUI() {
                 if (decodedChar.isNotEmpty() && !isError) {
                     // Defense-in-depth: validate that decoded command is permitted on the active screen
                     val isCommandAllowed = when {
-                        currentScreen == "shortcuts" ->
+                        currentScreen == "shortcuts" || currentScreen == "history" ->
                             decodedChar in setOf("<CLOSE>", "<MENU>", "<HELP>")
                         decodedChar in MorseDecoder.QUICK_RESPONSE_COMMANDS -> currentScreen == "help"
                         decodedChar in MorseDecoder.MENU_ONLY_COMMANDS -> currentScreen == "menu"
-                        decodedChar == "<CLOSE>" -> currentScreen == "menu" || currentScreen == "help"
+                        decodedChar == "<CLOSE>" -> currentScreen in setOf("menu", "help", "shortcuts", "history")
                         decodedChar == "<MENU>" || decodedChar == "<HELP>" ->
                             currentScreen != "intro"
                         else -> currentScreen == "main"
@@ -1220,7 +1217,7 @@ fun BlinkMorseUI() {
     }
     
     // Always render MainPanelScreen in the background if we are not in 'intro' mode
-    if (currentScreen == "main" || currentScreen == "menu" || currentScreen == "help" || currentScreen == "shortcuts") {
+    if (currentScreen == "main" || currentScreen == "menu" || currentScreen == "help" || currentScreen == "shortcuts" || currentScreen == "history") {
         MainPanelScreen(
             displayedSymbols = TouchInputGuard.resolveDisplayedSymbols(currentSymbols, touchPreviewSymbols),
             decodedText = decodedText,
@@ -1325,6 +1322,25 @@ fun BlinkMorseUI() {
             currentSymbols = currentSymbols,
             textAssistLanguage = textAssistLanguage,
             onClose = { navigateToScreen("main") },
+        )
+    } else if (currentScreen == "history") {
+        HistoryPanelScreen(
+            currentSymbols = currentSymbols,
+            historyEntries = historyEntries,
+            onClose = { navigateToScreen("main") },
+            onSpeakClick = { entry ->
+                val tag = if (entry.kind == HistoryEntryKind.QUICK_RESPONSE || entry.kind == HistoryEntryKind.URGENT) "en-US" 
+                          else TextCorrector.resolveTtsLanguageTag(textAssistLanguage, entry.spokenText)
+                speakText(entry.spokenText, "ReplayTTS", forcedLanguageTag = tag)
+            },
+            onDeleteEntry = { entry ->
+                historyEntries = historyEntries.filter { it.id != entry.id }
+                CommunicationHistoryStore.save(context, historyEntries)
+            },
+            onClearAll = {
+                historyEntries = emptyList()
+                CommunicationHistoryStore.save(context, historyEntries)
+            }
         )
     }
 }
