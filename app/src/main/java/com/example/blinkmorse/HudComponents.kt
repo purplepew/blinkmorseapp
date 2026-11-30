@@ -1,5 +1,6 @@
 package com.example.blinkmorse
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -41,20 +43,60 @@ val SolarDisplayBg = Color(0xFFF1D7A5)
 val SolarAccent = Color(0xFFE85C37) // Orange-red (Active/Dash)
 val SolarAccent2 = Color(0xFFEFA832) // Golden-yellow (Dot)
 
-// --- Legacy Themes (Pending Migration) ---
-val HudBg = Color(0xFF030A16)
-val HudCardBg = Color(0xCC061426)
-val HudAvatarBg = Color(0xFF081B30)
-val HudCyan = Color(0xFF00E5FF)
-val HudGreen = Color(0xFF00FF88)
-val HudGreenDark = Color(0xCC07241C)
-val Slate950 = Color(0xFF020617)
-val HudRed = Color(0xFFFF2D55)
-val HudRedDark = Color(0xCC280911)
-val HudCardBgDark = Color(0xCC051324)
+private val ALPHABET_MORSE_MAP = listOf(
+    "A" to ".-", "B" to "-...", "C" to "-.-.", "D" to "-..", "E" to ".", "F" to "..-.",
+    "G" to "--.", "H" to "....", "I" to "..", "J" to ".---", "K" to "-.-", "L" to ".-..",
+    "M" to "--", "N" to "-.", "O" to "---", "P" to ".--.", "Q" to "--.-", "R" to ".-.",
+    "S" to "...", "T" to "-", "U" to "..-", "V" to "...-", "W" to ".--", "X" to "-..-",
+    "Y" to "-.--", "Z" to "--..",
+)
+private val NUMBER_MORSE_MAP = listOf(
+    "1" to ".----", "2" to "..---", "3" to "...--", "4" to "....-", "5" to ".....",
+    "6" to "-....", "7" to "--...", "8" to "---..", "9" to "----.", "0" to "-----",
+)
+private val ALPHABET_MORSE_ROWS = ALPHABET_MORSE_MAP.chunked(5)
+private val NUMBER_MORSE_ROWS = NUMBER_MORSE_MAP.chunked(5)
 
-val HudMenuBoxBg = Color(0xF205152A)
-val HudMenuBtnBg = Color(0xFF071D37)
+@Composable
+fun FaceTrackingStatusBadge(
+    faceDetectedState: Boolean?,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 10.sp,
+    spacing: Dp = 6.dp,
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(600),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "alpha",
+    )
+    val detected = faceDetectedState == true
+    val color = if (detected) SolarAccent else Color.Red
+
+    Row(
+        modifier = modifier.graphicsLayer { this.alpha = alpha },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            text = if (detected) "FACE ACTIVE" else "FACE LOST",
+            color = color,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+        )
+    }
+}
 
 @Composable
 fun CalibrationTask(label: String, progress: String, isChecked: Boolean) {
@@ -160,24 +202,6 @@ fun Modifier.drawCyberGrid(gridColor: Color = SolarLine.copy(alpha = 0.5f)) = th
     }
 }
 
-@Suppress("unused")
-@Composable
-fun CornerAccents(color: Color, length: Float, strokeWidth: Float, offset: Float = -4f) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        
-        drawLine(color, Offset(offset, offset), Offset(length + offset, offset), strokeWidth)
-        drawLine(color, Offset(offset, offset), Offset(offset, length + offset), strokeWidth)
-        drawLine(color, Offset(w - offset, offset), Offset(w - length - offset, offset), strokeWidth)
-        drawLine(color, Offset(w - offset, offset), Offset(w - offset, length + offset), strokeWidth)
-        drawLine(color, Offset(offset, h - offset), Offset(length + offset, h - offset), strokeWidth)
-        drawLine(color, Offset(offset, h - offset), Offset(offset, h - length - offset), strokeWidth)
-        drawLine(color, Offset(w - offset, h - offset), Offset(w - length - offset, h - offset), strokeWidth)
-        drawLine(color, Offset(w - offset, h - offset), Offset(w - offset, h - length - offset), strokeWidth)
-    }
-}
-
 @Composable
 fun MorseVisualizer(
     morseCode: String, 
@@ -259,21 +283,11 @@ fun MorseCheatSheetGrid(
     isClearConfirmArmed: Boolean = false,
     onKeyTap: (token: String, morseCode: String) -> Unit = { _, _ -> },
 ) {
-    val alphabetMap = listOf(
-        "A" to ".-", "B" to "-...", "C" to "-.-.", "D" to "-..", "E" to ".", "F" to "..-.",
-        "G" to "--.", "H" to "....", "I" to "..", "J" to ".---", "K" to "-.-", "L" to ".-..",
-        "M" to "--", "N" to "-.", "O" to "---", "P" to ".--.", "Q" to "--.-", "R" to ".-.",
-        "S" to "...", "T" to "-", "U" to "..-", "V" to "...-", "W" to ".--", "X" to "-..-",
-        "Y" to "-.--", "Z" to "--.."
-    )
-
-    val numbersMap = listOf(
-        "1" to ".----", "2" to "..---", "3" to "...--", "4" to "....-", "5" to ".....",
-        "6" to "-....", "7" to "--...", "8" to "---..", "9" to "----.", "0" to "-----"
-    )
-
-    val chunkSize = 5
-    val currentMap = if (selectedMode == KeypadMode.ABC) alphabetMap else numbersMap
+    val currentRows = if (selectedMode == KeypadMode.ABC) {
+        ALPHABET_MORSE_ROWS
+    } else {
+        NUMBER_MORSE_ROWS
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -333,7 +347,7 @@ fun MorseCheatSheetGrid(
             }
         }
 
-        currentMap.chunked(chunkSize).forEach { rowItems ->
+        currentRows.forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -448,91 +462,6 @@ fun SpecialSignal(
 
 @Suppress("unused")
 @Composable
-fun ActiveAvatarSvg() {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        
-        drawCircle(
-            color = Color(0xFFFDD8B5),
-            radius = w * 0.26f,
-            center = Offset(w * 0.5f, h * 0.5f)
-        )
-        
-        val bangsPath = Path().apply {
-            moveTo(w * 0.28f, h * 0.38f)
-            quadraticTo(w * 0.5f, h * 0.22f, w * 0.72f, h * 0.38f)
-            quadraticTo(w * 0.62f, h * 0.32f, w * 0.5f, h * 0.32f)
-            quadraticTo(w * 0.38f, h * 0.32f, w * 0.28f, h * 0.38f)
-        }
-        drawPath(bangsPath, color = Color(0xFF1E1822))
-
-        drawOval(
-            color = Color(0xFF222222),
-            topLeft = Offset((w * 0.42f) - (w * 0.04f), (h * 0.48f) - (h * 0.025f)),
-            size = androidx.compose.ui.geometry.Size(w * 0.08f, h * 0.05f)
-        )
-        drawOval(
-            color = Color(0xFF222222),
-            topLeft = Offset((w * 0.58f) - (w * 0.04f), (h * 0.48f) - (h * 0.025f)),
-            size = androidx.compose.ui.geometry.Size(w * 0.08f, h * 0.05f)
-        )
-
-        val smilePath = Path().apply {
-            moveTo(w * 0.44f, h * 0.62f)
-            quadraticTo(w * 0.5f, h * 0.67f, w * 0.56f, h * 0.62f)
-        }
-        drawPath(smilePath, color = Color(0xFFE06666), style = Stroke(width = 2f))
-
-        val suitPath = Path().apply {
-            moveTo(w * 0.28f, h * 0.78f)
-            lineTo(w * 0.5f, h * 0.88f)
-            lineTo(w * 0.72f, h * 0.78f)
-            lineTo(w * 0.78f, h * 1.0f)
-            lineTo(w * 0.22f, h * 1.0f)
-            close()
-        }
-        drawPath(suitPath, color = Color(0xFF2D3748))
-    }
-}
-
-@Suppress("unused")
-@Composable
-fun ExcalidrawStyleTextBox(
-    text: String,
-    modifier: Modifier = Modifier,
-    minHeight: Dp = 120.dp,
-    textColor: Color = SolarInk,
-    borderColor: Color = SolarLine,
-    backgroundColor: Color = SolarKeyBg,
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = minHeight)
-            .wrapContentHeight()
-            .clip(RoundedCornerShape(24.dp))
-            .background(backgroundColor)
-            .drawCyberGrid()
-            .border(1.5.dp, borderColor, RoundedCornerShape(24.dp))
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-            letterSpacing = 1.5.sp,
-            lineHeight = 32.sp,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Suppress("unused")
-@Composable
 fun AutoScalingText(
     text: String,
     modifier: Modifier = Modifier,
@@ -568,46 +497,4 @@ fun AutoScalingText(
             }
         }
     )
-}
-
-@Composable
-fun AutoScalingHolographicTextBox(
-    text: String,
-    modifier: Modifier = Modifier,
-    maxFontSize: TextUnit = 32.sp,
-    minFontSize: TextUnit = 12.sp,
-    textColor: Color = SolarInk,
-    borderColor: Color = SolarLine,
-    backgroundColor: Color = SolarDisplayBg,
-) {
-    var currentFontSize by remember(text) { mutableStateOf(maxFontSize) }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(backgroundColor)
-            .drawCyberGrid()
-            .border(1.5.dp, borderColor, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = text,
-            color = textColor,
-            fontSize = currentFontSize,
-            fontWeight = FontWeight.ExtraBold,
-            textAlign = TextAlign.Center,
-            letterSpacing = 1.2.sp,
-            lineHeight = (currentFontSize.value * 1.25f).sp,
-            softWrap = true,
-            overflow = TextOverflow.Clip,
-            modifier = Modifier.fillMaxWidth(),
-            onTextLayout = { textLayoutResult ->
-                if (textLayoutResult.hasVisualOverflow && currentFontSize > minFontSize) {
-                    currentFontSize = (currentFontSize.value * 0.9f).sp
-                }
-            }
-        )
-    }
 }

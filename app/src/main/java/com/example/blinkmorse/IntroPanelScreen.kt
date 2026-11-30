@@ -1,6 +1,5 @@
 package com.example.blinkmorse
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -78,31 +77,12 @@ fun IntroPanelScreen(
                 
                 Spacer(modifier = Modifier.height(4.dp))
                 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(vertical = 2.dp)
-                ) {
-                    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-                    val alpha by infiniteTransition.animateFloat(
-                        initialValue = 1f, targetValue = 0.3f,
-                        animationSpec = infiniteRepeatable(animation = tween(600), repeatMode = RepeatMode.Reverse),
-                        label = "alpha",
-                    )
-                    val dotColor = if (faceDetectedState == true) SolarAccent.copy(alpha = alpha) else Color.Red.copy(alpha = alpha)
-                    
-                    Box(
-                        modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (faceDetectedState == true) "FACE ACTIVE" else "FACE LOST",
-                        color = dotColor,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
-                    )
-                }
+                FaceTrackingStatusBadge(
+                    faceDetectedState = faceDetectedState,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                    fontSize = 9.5.sp,
+                    spacing = 4.dp,
+                )
             }
 
             // Right: Calibration Checklist
