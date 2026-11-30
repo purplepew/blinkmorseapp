@@ -487,11 +487,12 @@ fun BlinkMorseUI() {
         utteranceId: String,
         forcedLanguageTag: String? = null,
     ) {
-        applyTtsLocale(
-            tts,
-            forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text),
-        )
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val requestedTag =
+            forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text)
+        val effectiveLanguageTag = applyTtsLocale(tts, requestedTag)
+        val normalizedText = TtsTextNormalizer.normalizeForSpeech(text, effectiveLanguageTag)
+        val textToSpeak = normalizedText.ifBlank { text }
+        tts?.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
     }
     
     // Helper to transition UI between CALIBRATING and READY phases
@@ -1477,16 +1478,19 @@ fun BlinkMorseUI() {
     }
 }
 
-private fun applyTtsLocale(tts: TextToSpeech?, languageTag: String) {
-    if (tts == null) return
+private fun applyTtsLocale(tts: TextToSpeech?, languageTag: String): String {
+    if (tts == null) return languageTag
     val result = tts.setLanguage(Locale.forLanguageTag(languageTag))
-    if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) return
+    if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
+        return languageTag
+    }
 
     if (languageTag == "fil-PH") {
         val fallbackResult = tts.setLanguage(Locale.forLanguageTag("tl-PH"))
         if (fallbackResult != TextToSpeech.LANG_MISSING_DATA &&
             fallbackResult != TextToSpeech.LANG_NOT_SUPPORTED
-        ) return
+        ) return "tl-PH"
     }
     tts.setLanguage(Locale.US)
+    return "en-US"
 }
