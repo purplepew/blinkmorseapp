@@ -32,6 +32,18 @@ class AppPreferences private constructor(
             preferences.edit().putString(KEY_TEXT_ASSIST_LANGUAGE, value.storedValue).apply()
         }
 
+    var savedBoardText: String
+        get() = preferences.getString(KEY_SAVED_BOARD_TEXT, "") ?: ""
+        set(value) {
+            preferences.edit().putString(KEY_SAVED_BOARD_TEXT, value).apply()
+        }
+
+    var savedBoardHasPatientBlink: Boolean
+        get() = preferences.getBoolean(KEY_SAVED_BOARD_HAS_PATIENT_BLINK, false)
+        set(value) {
+            preferences.edit().putBoolean(KEY_SAVED_BOARD_HAS_PATIENT_BLINK, value).apply()
+        }
+
     fun loadCalibration(adaptiveThreshold: AdaptiveThreshold): Boolean =
         adaptiveThreshold.loadFromPreferences(preferences)
 
@@ -65,6 +77,8 @@ class AppPreferences private constructor(
         const val KEY_SHOW_CAMERA_PREVIEW = "showCameraPreview"
         const val KEY_TOUCH_INPUT_ENABLED = "touchInputEnabled"
         const val KEY_TEXT_ASSIST_LANGUAGE = "textAssistLanguage"
+        const val KEY_SAVED_BOARD_TEXT = "savedBoardText"
+        const val KEY_SAVED_BOARD_HAS_PATIENT_BLINK = "savedBoardHasPatientBlink"
 
         const val DEFAULT_CHARACTER_GAP_MS = 2500L
         const val DEFAULT_SHOW_CAMERA_PREVIEW = false
@@ -76,6 +90,8 @@ class AppPreferences private constructor(
             KEY_SHOW_CAMERA_PREVIEW,
             KEY_TOUCH_INPUT_ENABLED,
             KEY_TEXT_ASSIST_LANGUAGE,
+            KEY_SAVED_BOARD_TEXT,
+            KEY_SAVED_BOARD_HAS_PATIENT_BLINK,
         )
 
         fun from(context: Context): AppPreferences =

@@ -15,6 +15,8 @@ class AppPreferencesTest {
         assertFalse(appPreferences.showCameraPreview)
         assertFalse(appPreferences.touchInputEnabled)
         assertEquals(TextAssistLanguage.BOTH, appPreferences.textAssistLanguage)
+        assertEquals("", appPreferences.savedBoardText)
+        assertFalse(appPreferences.savedBoardHasPatientBlink)
     }
 
     @Test
@@ -25,12 +27,16 @@ class AppPreferencesTest {
         appPreferences.showCameraPreview = true
         appPreferences.touchInputEnabled = true
         appPreferences.textAssistLanguage = TextAssistLanguage.FIL
+        appPreferences.savedBoardText = "draft"
+        appPreferences.savedBoardHasPatientBlink = true
 
         val restored = AppPreferences.from(sharedPreferences)
         assertEquals(3200L, restored.characterGapMs)
         assertTrue(restored.showCameraPreview)
         assertTrue(restored.touchInputEnabled)
         assertEquals(TextAssistLanguage.FIL, restored.textAssistLanguage)
+        assertEquals("draft", restored.savedBoardText)
+        assertTrue(restored.savedBoardHasPatientBlink)
     }
 
     @Test
@@ -41,6 +47,8 @@ class AppPreferencesTest {
         appPreferences.showCameraPreview = true
         appPreferences.touchInputEnabled = true
         appPreferences.textAssistLanguage = TextAssistLanguage.EN
+        appPreferences.savedBoardText = "draft2"
+        appPreferences.savedBoardHasPatientBlink = true
         sharedPreferences.edit()
             .putString("shortSamples", "200.0,210.0")
             .putString("longSamples", "600.0,610.0")
@@ -53,6 +61,8 @@ class AppPreferencesTest {
         assertTrue(appPreferences.showCameraPreview)
         assertTrue(appPreferences.touchInputEnabled)
         assertEquals(TextAssistLanguage.EN, appPreferences.textAssistLanguage)
+        assertEquals("draft2", appPreferences.savedBoardText)
+        assertTrue(appPreferences.savedBoardHasPatientBlink)
         assertFalse(sharedPreferences.contains("shortSamples"))
         assertFalse(sharedPreferences.contains("longSamples"))
         assertFalse(sharedPreferences.contains("otherCalibrationData"))
