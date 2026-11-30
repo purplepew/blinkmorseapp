@@ -1274,6 +1274,7 @@ fun BlinkMorseUI() {
                 textAssistLanguage = language
                 appPreferences.textAssistLanguage = language
             },
+            onHistoryClick = { navigateToScreen("history") },
             onShortcutsGuideClick = { navigateToScreen("shortcuts") },
             onTest1Click = {
                 toggleTest1()
