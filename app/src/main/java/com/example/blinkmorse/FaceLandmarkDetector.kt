@@ -69,11 +69,7 @@ class FaceLandmarkDetector(
 
                         listener.onResults(result, faceDetected, ear)
                     } finally {
-                        try {
-                            inputImage.close()
-                        } finally {
-                            inFlightGate.release(result.timestampMs())
-                        }
+                        inFlightGate.release(result.timestampMs())
                     }
                 }
                 .setErrorListener { error: RuntimeException ->
@@ -94,24 +90,23 @@ class FaceLandmarkDetector(
     fun detectLiveStream(imageProxy: ImageProxy) {
         try {
             val landmarker = faceLandmarker ?: return
-            var frameTimeMs = SystemClock.uptimeMillis()
-            if (frameTimeMs <= lastFrameTimeMs) {
-                frameTimeMs = lastFrameTimeMs + 1
-            }
-            lastFrameTimeMs = frameTimeMs
-            if (!inFlightGate.tryAcquire(frameTimeMs)) return
+            val candidateFrameTimeMs = maxOf(SystemClock.uptimeMillis(), lastFrameTimeMs + 1)
+            if (!inFlightGate.tryAcquire(candidateFrameTimeMs)) return
+            lastFrameTimeMs = candidateFrameTimeMs
 
-            var mpImage: MPImage? = null
             try {
                 val slot = frameSlot(imageProxy.width, imageProxy.height)
                 copyRgbaFrame(imageProxy, slot)
-                mpImage = BitmapImageBuilder(slot.bitmap).build()
+                val mpImage = BitmapImageBuilder(slot.bitmap).build()
+                val normalizedRotation = ((imageProxy.imageInfo.rotationDegrees % 360) + 360) % 360
                 val imageProcessingOptions =
-                    imageProcessingOptionsByRotation.getValue(imageProxy.imageInfo.rotationDegrees)
-                landmarker.detectAsync(mpImage, imageProcessingOptions, frameTimeMs)
+                    imageProcessingOptionsByRotation[normalizedRotation]
+                        ?: ImageProcessingOptions.builder()
+                            .setRotationDegrees(normalizedRotation)
+                            .build()
+                landmarker.detectAsync(mpImage, imageProcessingOptions, candidateFrameTimeMs)
             } catch (e: Exception) {
-                mpImage?.close()
-                inFlightGate.release(frameTimeMs)
+                inFlightGate.release(candidateFrameTimeMs)
                 listener.onError("Error processing frame: ${e.message}")
             }
         } finally {
@@ -120,7 +115,8 @@ class FaceLandmarkDetector(
     }
 
     private fun frameSlot(width: Int, height: Int): BitmapFrameSlot {
-        if (frameSlots.isEmpty() || frameSlots[0].bitmap.width != width ||
+        if (frameSlots.isEmpty() || frameSlots.any { it.bitmap.isRecycled } ||
+            frameSlots[0].bitmap.width != width ||
             frameSlots[0].bitmap.height != height
         ) {
             frameSlots = Array(2) {
@@ -155,6 +151,20 @@ class FaceLandmarkDetector(
 
         val compactPixels = slot.compactPixels
         compactPixels.clear()
+        if (plane.pixelStride == 4) {
+            val rowSlice = buffer.duplicate()
+            rowSlice.clear()
+            for (row in 0 until height) {
+                val rowStart = baseOffset + row * plane.rowStride
+                rowSlice.limit(rowStart + rowBytes)
+                rowSlice.position(rowStart)
+                compactPixels.put(rowSlice)
+            }
+            compactPixels.flip()
+            slot.bitmap.copyPixelsFromBuffer(compactPixels)
+            return
+        }
+
         for (row in 0 until height) {
             val rowStart = baseOffset + row * plane.rowStride
             for (column in 0 until width) {
