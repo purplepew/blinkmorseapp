@@ -54,8 +54,9 @@ private val NUMBER_MORSE_MAP = listOf(
     "1" to ".----", "2" to "..---", "3" to "...--", "4" to "....-", "5" to ".....",
     "6" to "-....", "7" to "--...", "8" to "---..", "9" to "----.", "0" to "-----",
 )
-private val ALPHABET_MORSE_ROWS = ALPHABET_MORSE_MAP.chunked(5)
-private val NUMBER_MORSE_ROWS = NUMBER_MORSE_MAP.chunked(5)
+private const val MORSE_GRID_COLUMNS = 5
+private val ALPHABET_MORSE_ROWS = ALPHABET_MORSE_MAP.chunked(MORSE_GRID_COLUMNS)
+private val NUMBER_MORSE_ROWS = NUMBER_MORSE_MAP.chunked(MORSE_GRID_COLUMNS)
 
 @Composable
 fun FaceTrackingStatusBadge(
@@ -386,9 +387,9 @@ fun MorseCheatSheetGrid(
                         }
                     }
                 }
-                
-                if (rowItems.size < chunkSize) {
-                    repeat(chunkSize - rowItems.size) {
+
+                if (rowItems.size < MORSE_GRID_COLUMNS) {
+                    repeat(MORSE_GRID_COLUMNS - rowItems.size) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
