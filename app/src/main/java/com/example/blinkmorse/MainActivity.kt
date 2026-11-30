@@ -2,21 +2,16 @@ package com.example.blinkmorse
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
 import android.util.Log
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.WindowManager
-import android.widget.CheckBox
 import android.widget.GridLayout
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -29,23 +24,11 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,13 +46,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.blinkmorse.ui.theme.BlinkMorseTheme
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -78,7 +56,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -187,146 +164,6 @@ fun showCheatSheetBottomSheet(context: Context) {
     bottomSheetDialog.show()
 }
 
-fun showDataManagerBottomSheet(context: Context) {
-    val bottomSheetDialog = BottomSheetDialog(context)
-    val view = LayoutInflater.from(context).inflate(R.layout.layout_data_manager, null)
-    bottomSheetDialog.setContentView(view)
-
-    // Ensure camera background is visible
-    bottomSheetDialog.window?.setDimAmount(0f)
-
-    val cbSelectAll = view.findViewById<CheckBox>(R.id.cbSelectAll)
-    val btnShareSelected = view.findViewById<android.widget.Button>(R.id.btnShareSelected)
-    val btnDeleteSelected = view.findViewById<android.widget.Button>(R.id.btnDeleteSelected)
-    val llFileList = view.findViewById<LinearLayout>(R.id.llFileList)
-    val btnClose = view.findViewById<ImageButton>(R.id.btnCloseManager)
-
-    btnClose.setOnClickListener { bottomSheetDialog.dismiss() }
-
-    fun loadFiles() {
-        llFileList.removeAllViews()
-        val dir = File(context.filesDir, "logs")
-        if (!dir.exists()) {
-            dir.mkdirs()
-        }
-        
-        val files = dir.listFiles { _, name -> name.endsWith(".csv") }
-            ?.sortedByDescending { it.name } ?: emptyList()
-
-        val checkBoxes = mutableListOf<CheckBox>()
-        val fileMap = mutableMapOf<CheckBox, File>()
-
-        for (file in files) {
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 24, 0, 24) // Added vertical padding for table spacing
-            }
-
-            val cb = CheckBox(context).apply {
-                buttonTintList = android.content.res.ColorStateList.valueOf(AndroidColor.WHITE)
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    marginEnd = 16
-                }
-            }
-            
-            // Add custom document icon next to checkbox
-            val iconView = android.widget.ImageView(context).apply {
-                setImageResource(R.drawable.ic_test_data)
-                layoutParams = LinearLayout.LayoutParams(64, 64).apply {
-                    marginEnd = 32
-                }
-                setColorFilter(AndroidColor.WHITE)
-            }
-
-            // File Name Text
-            val tvFileName = TextView(context).apply {
-                text = file.name
-                setTextColor(AndroidColor.WHITE)
-                textSize = 16f
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-
-            checkBoxes.add(cb)
-            fileMap[cb] = file
-
-            val btnShare = ImageButton(context).apply {
-                setImageResource(android.R.drawable.ic_menu_share)
-                setBackgroundColor(AndroidColor.TRANSPARENT)
-                setColorFilter(AndroidColor.WHITE)
-                setPadding(16, 16, 16, 16)
-                setOnClickListener {
-                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(intent, "Share Data"))
-                }
-            }
-
-            row.addView(cb)
-            row.addView(iconView)
-            row.addView(tvFileName)
-            row.addView(btnShare)
-            llFileList.addView(row)
-        }
-
-        cbSelectAll.setOnCheckedChangeListener { _, isChecked ->
-            checkBoxes.forEach { it.isChecked = isChecked }
-        }
-
-        btnShareSelected.setOnClickListener {
-            val selectedFiles = checkBoxes.filter { it.isChecked }.mapNotNull { fileMap[it] }
-            if (selectedFiles.isNotEmpty()) {
-                val uris = selectedFiles.map {
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
-                }
-                val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "text/csv"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(intent, "Share Selected Data"))
-            } else {
-                Toast.makeText(context, "No files selected", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        btnDeleteSelected.setOnClickListener {
-            val selectedFiles = checkBoxes.filter { it.isChecked }.mapNotNull { fileMap[it] }
-            if (selectedFiles.isNotEmpty()) {
-                selectedFiles.forEach { it.delete() }
-                cbSelectAll.isChecked = false
-                loadFiles() // Refresh list
-                Toast.makeText(context, "Deleted ${selectedFiles.size} files", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    loadFiles()
-
-    bottomSheetDialog.setOnShowListener { dialog ->
-        val d = dialog as BottomSheetDialog
-        val bottomSheet = d.findViewById<android.view.View>(com.google.android.material.R.id.design_bottom_sheet)
-        bottomSheet?.let {
-            val behavior = com.google.android.material.bottomsheet.BottomSheetBehavior.from(it)
-            val displayMetrics = context.resources.displayMetrics
-            val screenHeight = displayMetrics.heightPixels
-            behavior.maxHeight = (screenHeight * 0.60).toInt()
-            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
-        }
-    }
-
-    bottomSheetDialog.show()
-}
-
 @Composable
 fun CameraScreen() {
     val context = LocalContext.current
@@ -379,8 +216,8 @@ fun BlinkMorseUI() {
     val adaptiveThreshold = remember { AdaptiveThreshold() }
     val sessionLogger = remember { SessionLogger() }
     
-    val sharedPrefs = context.getSharedPreferences("blinkmorse_prefs", Context.MODE_PRIVATE)
-    val hasCalibration = remember { adaptiveThreshold.loadFromPreferences(sharedPrefs) }
+    val appPreferences = remember { AppPreferences.from(context) }
+    val hasCalibration = remember { appPreferences.loadCalibration(adaptiveThreshold) }
     
     var hasSavedCalibration by remember { mutableStateOf(hasCalibration) }
     var currentScreen by rememberSaveable { mutableStateOf(if (hasCalibration) "main" else "intro") }
@@ -427,21 +264,15 @@ fun BlinkMorseUI() {
     var lastBlinkDuration by remember { mutableStateOf<Long?>(null) }
     var currentFps by remember { mutableIntStateOf(0) }
     var keypadMode by remember { mutableStateOf(KeypadMode.ABC) }
-    var characterGapMs by remember { mutableStateOf(sharedPrefs.getLong("characterGapMs", 2500L)) }
-    var showCameraPreview by remember { mutableStateOf(sharedPrefs.getBoolean("showCameraPreview", false)) }
-    var touchInputEnabled by remember { mutableStateOf(sharedPrefs.getBoolean("touchInputEnabled", false)) }
+    var characterGapMs by remember { mutableStateOf(appPreferences.characterGapMs) }
+    var showCameraPreview by remember { mutableStateOf(appPreferences.showCameraPreview) }
+    var touchInputEnabled by remember { mutableStateOf(appPreferences.touchInputEnabled) }
     var touchPreviewSymbols by remember { mutableStateOf("") }
     var touchPreviewJob by remember { mutableStateOf<Job?>(null) }
     var flashJob by remember { mutableStateOf<Job?>(null) }
     var clearConfirmState by remember { mutableStateOf(ClearConfirmState()) }
     var clearConfirmJob by remember { mutableStateOf<Job?>(null) }
-    var textAssistLanguage by remember {
-        mutableStateOf(
-            TextAssistLanguage.fromStoredValue(
-                sharedPrefs.getString("textAssistLanguage", TextAssistLanguage.BOTH.name),
-            ),
-        )
-    }
+    var textAssistLanguage by remember { mutableStateOf(appPreferences.textAssistLanguage) }
     var lastAppliedCorrection by remember { mutableStateOf<AppliedCorrection?>(null) }
     
     // Camera State
@@ -461,32 +292,18 @@ fun BlinkMorseUI() {
         }
     }
 
-    var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsController by remember { mutableStateOf<TtsController?>(null) }
     DisposableEffect(context) {
-        var textToSpeech: TextToSpeech? = null
-        textToSpeech = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                applyTtsLocale(
-                    textToSpeech,
-                    TextCorrector.resolveTtsLanguageTag(textAssistLanguage, ""),
-                )
-                textToSpeech?.setSpeechRate(0.80f) // Slower, highly articulate & clear speech rate
-                textToSpeech?.setPitch(0.95f)       // Natural, calm, warm vocal pitch
-            }
-        }
-        tts = textToSpeech
-
+        val controller = TtsController(context, textAssistLanguage)
+        ttsController = controller
         onDispose {
-            tts?.stop()
-            tts?.shutdown()
+            controller.shutdown()
+            ttsController = null
         }
     }
 
-    LaunchedEffect(textAssistLanguage, tts) {
-        applyTtsLocale(
-            tts,
-            TextCorrector.resolveTtsLanguageTag(textAssistLanguage, ""),
-        )
+    LaunchedEffect(textAssistLanguage) {
+        ttsController?.applyPreferredLanguage(textAssistLanguage)
     }
 
     fun speakText(
@@ -494,12 +311,7 @@ fun BlinkMorseUI() {
         utteranceId: String,
         forcedLanguageTag: String? = null,
     ) {
-        val requestedTag =
-            forcedLanguageTag ?: TextCorrector.resolveTtsLanguageTag(textAssistLanguage, text)
-        val effectiveLanguageTag = applyTtsLocale(tts, requestedTag)
-        val normalizedText = TtsTextNormalizer.normalizeForSpeech(text, effectiveLanguageTag)
-        val textToSpeak = normalizedText.ifBlank { text }
-        tts?.speak(textToSpeak, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        ttsController?.speak(text, utteranceId, textAssistLanguage, forcedLanguageTag)
     }
     
     // Helper to transition UI between CALIBRATING and READY phases
@@ -565,7 +377,7 @@ fun BlinkMorseUI() {
             lastAppliedCorrection = null
             navigateToScreen("main")
             morseDecoderHolder[0]?.isStrictMode = true
-            adaptiveThreshold.resetToCalibratedBaseline(sharedPrefs)
+            appPreferences.resetToCalibratedBaseline(adaptiveThreshold)
             sessionLogger.startNewSession()
             decodedText = ""
             currentSymbols = ""
@@ -1151,7 +963,7 @@ fun BlinkMorseUI() {
                                                     currentSymbols = "" // Clear for typing phase
                                                     calibrationStatusHint = ""
                                                     if (adaptiveThreshold.hasValidCalibration()) {
-                                                        adaptiveThreshold.saveToPreferences(sharedPrefs)
+                                                        appPreferences.saveCalibration(adaptiveThreshold)
                                                         hasSavedCalibration = true
                                                         thresholdInfo = String.format(
                                                             Locale.US,
@@ -1393,7 +1205,7 @@ fun BlinkMorseUI() {
             isLongPhase = isLongPhase,
             onNavigateToMain = { 
                 if (shortCalibCount < CALIBRATION_BLINK_TARGET || longCalibCount < CALIBRATION_BLINK_TARGET) {
-                    if (adaptiveThreshold.loadFromPreferences(sharedPrefs)) {
+                    if (appPreferences.loadCalibration(adaptiveThreshold)) {
                         appState = AppState.READY_TYPING
                         promptMessage = if (isTest1Active) "TEST 1: Spell 'SOS' 15x (No spaces)" else "Typing Mode"
                         navigateToScreen("main")
@@ -1446,11 +1258,11 @@ fun BlinkMorseUI() {
             currentFps = currentFps,
             onToggleCameraPreview = {
                 showCameraPreview = !showCameraPreview
-                sharedPrefs.edit().putBoolean("showCameraPreview", showCameraPreview).apply()
+                appPreferences.showCameraPreview = showCameraPreview
             },
             onToggleTouchInput = {
                 touchInputEnabled = !touchInputEnabled
-                sharedPrefs.edit().putBoolean("touchInputEnabled", touchInputEnabled).apply()
+                appPreferences.touchInputEnabled = touchInputEnabled
                 if (!touchInputEnabled) {
                     clearTouchPreview()
                     disarmClearConfirm()
@@ -1459,11 +1271,11 @@ fun BlinkMorseUI() {
             onCharacterGapChange = { newGap ->
                 characterGapMs = newGap
                 morseDecoder.characterGapMs = newGap
-                sharedPrefs.edit().putLong("characterGapMs", newGap).apply()
+                appPreferences.characterGapMs = newGap
             },
             onTextAssistLanguageChange = { language ->
                 textAssistLanguage = language
-                sharedPrefs.edit().putString("textAssistLanguage", language.name).apply()
+                appPreferences.textAssistLanguage = language
             },
             onShortcutsGuideClick = { navigateToScreen("shortcuts") },
             onTest1Click = {
@@ -1475,10 +1287,7 @@ fun BlinkMorseUI() {
                 disarmClearConfirm()
                 isTest1Active = false
                 morseDecoder.isStrictMode = false
-                sharedPrefs.edit()
-                    .remove("shortSamples")
-                    .remove("longSamples")
-                    .apply()
+                appPreferences.clearCalibrationPreservingSettings()
                 hasSavedCalibration = false
                 adaptiveThreshold.reset()
                 shortCalibCount = 0
@@ -1518,21 +1327,4 @@ fun BlinkMorseUI() {
             onClose = { navigateToScreen("main") },
         )
     }
-}
-
-private fun applyTtsLocale(tts: TextToSpeech?, languageTag: String): String {
-    if (tts == null) return languageTag
-    val result = tts.setLanguage(Locale.forLanguageTag(languageTag))
-    if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) {
-        return languageTag
-    }
-
-    if (languageTag == "fil-PH") {
-        val fallbackResult = tts.setLanguage(Locale.forLanguageTag("tl-PH"))
-        if (fallbackResult != TextToSpeech.LANG_MISSING_DATA &&
-            fallbackResult != TextToSpeech.LANG_NOT_SUPPORTED
-        ) return "tl-PH"
-    }
-    tts.setLanguage(Locale.US)
-    return "en-US"
 }
