@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun HelpPanelScreen(
-    currentSymbols: String = "",
+    displayedSymbols: String = "",
+    touchInputEnabled: Boolean = false,
+    onQuickResponseTap: (command: String, morseCode: String) -> Unit = { _, _ -> },
     onClose: () -> Unit,
     onOpenShortcuts: () -> Unit,
 ) {
@@ -64,7 +66,7 @@ fun HelpPanelScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     LargeMorseVisualizer(
-                        morseCode = currentSymbols,
+                        morseCode = displayedSymbols,
                         maxSymbols = 6,
                     )
                 }
@@ -96,66 +98,16 @@ fun HelpPanelScreen(
                         modifier = Modifier.padding(bottom = 10.dp),
                     )
 
-                    ActionCommandItem(
-                        icon = "✅",
-                        name = "Yes",
-                        morse = ".",
-                        description = "Speak: Yes. (1 Dot)",
-                    )
-                    ActionCommandItem(
-                        icon = "❌",
-                        name = "No",
-                        morse = "..",
-                        description = "Speak: No. (2 Dots)",
-                    )
-                    ActionCommandItem(
-                        icon = "💧",
-                        name = "Need Water",
-                        morse = "-",
-                        description = "Speak: I need water. (1 Dash)",
-                    )
-                    ActionCommandItem(
-                        icon = "⚡",
-                        name = "Pain Alert",
-                        morse = "--",
-                        description = "Speak: I am experiencing sharp pain. (2 Dashes)",
-                    )
-                    ActionCommandItem(
-                        icon = "🔄",
-                        name = "Reposition Request",
-                        morse = "...",
-                        description = "Speak: Please adjust my position or bed angle.",
-                    )
-                    ActionCommandItem(
-                        icon = "🌡️",
-                        name = "Temperature",
-                        morse = "---",
-                        description = "Speak: Adjust blanket or thermostat.",
-                    )
-                    ActionCommandItem(
-                        icon = "⏳",
-                        name = "Give Me A Moment",
-                        morse = ".-",
-                        description = "Speak: Thinking, please wait.",
-                    )
-                    ActionCommandItem(
-                        icon = "🤫",
-                        name = "Privacy Request",
-                        morse = "-.",
-                        description = "Speak: Quiet time alone, please.",
-                    )
-                    ActionCommandItem(
-                        icon = "💖",
-                        name = "Family Message",
-                        morse = ".--",
-                        description = "Speak: I love you and thank you.",
-                    )
-                    ActionCommandItem(
-                        icon = "🆘",
-                        name = "Quick SOS",
-                        morse = "-.-.-",
-                        description = "EMERGENCY HELP NEEDED! (Auto-Speak)",
-                    )
+                    QUICK_RESPONSE_ITEMS.forEach { item ->
+                        ActionCommandItem(
+                            icon = item.icon,
+                            name = item.name,
+                            morse = item.morseCode,
+                            description = item.description,
+                            enabled = touchInputEnabled,
+                            onClick = { onQuickResponseTap(item.command, item.morseCode) },
+                        )
+                    }
 
                     Text(
                         text = "* Blink the simplified codes above to respond instantly.",
@@ -220,10 +172,18 @@ fun HelpPanelScreen(
 }
 
 @Composable
-fun ActionCommandItem(icon: String, name: String, morse: String, description: String) {
+fun ActionCommandItem(
+    icon: String,
+    name: String,
+    morse: String,
+    description: String,
+    enabled: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (enabled && onClick != null) Modifier.clickable { onClick() } else Modifier)
             .drawBehind {
                 drawLine(
                     color = SolarLine.copy(alpha = 0.4f),

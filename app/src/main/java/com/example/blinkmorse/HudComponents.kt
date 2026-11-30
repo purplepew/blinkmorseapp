@@ -254,7 +254,10 @@ enum class KeypadMode { ABC, NUMBERS }
 @Composable
 fun MorseCheatSheetGrid(
     selectedMode: KeypadMode = KeypadMode.ABC,
-    onModeChange: (KeypadMode) -> Unit = {}
+    onModeChange: (KeypadMode) -> Unit = {},
+    touchInputEnabled: Boolean = false,
+    isClearConfirmArmed: Boolean = false,
+    onKeyTap: (token: String, morseCode: String) -> Unit = { _, _ -> },
 ) {
     val alphabetMap = listOf(
         "A" to ".-", "B" to "-...", "C" to "-.-.", "D" to "-..", "E" to ".", "F" to "..-.",
@@ -342,6 +345,13 @@ fun MorseCheatSheetGrid(
                             .clip(RoundedCornerShape(8.dp))
                             .background(SolarKeyBg)
                             .border(1.5.dp, SolarLine, RoundedCornerShape(8.dp))
+                            .then(
+                                if (touchInputEnabled) {
+                                    Modifier.clickable { onKeyTap(symbol, morse) }
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .padding(horizontal = 4.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -378,21 +388,43 @@ fun MorseCheatSheetGrid(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SpecialSignal("SPEAK", ".-.-", modifier = Modifier.weight(1f))
-            SpecialSignal("SPACE", "..--", modifier = Modifier.weight(1f))
-            SpecialSignal("BS", "...-.", modifier = Modifier.weight(1f))
-            SpecialSignal("CLEAR", "...---", modifier = Modifier.weight(1f))
+            SpecialSignal("SPEAK", ".-.-", modifier = Modifier.weight(1f), enabled = touchInputEnabled) {
+                onKeyTap("<SPEAK>", ".-.-")
+            }
+            SpecialSignal("SPACE", "..--", modifier = Modifier.weight(1f), enabled = touchInputEnabled) {
+                onKeyTap(" ", "..--")
+            }
+            SpecialSignal("BS", "...-.", modifier = Modifier.weight(1f), enabled = touchInputEnabled) {
+                onKeyTap("<BS>", "...-.")
+            }
+            SpecialSignal(
+                "CLEAR",
+                "...---",
+                modifier = Modifier.weight(1f),
+                enabled = touchInputEnabled,
+                isHighlighted = isClearConfirmArmed,
+            ) {
+                onKeyTap("<CLEAR>", "...---")
+            }
         }
     }
 }
 
 @Composable
-fun SpecialSignal(label: String, morse: String, modifier: Modifier = Modifier) {
+fun SpecialSignal(
+    label: String,
+    morse: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = false,
+    isHighlighted: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(SolarKeyBg)
-            .border(1.5.dp, SolarLine, RoundedCornerShape(8.dp))
+            .border(1.5.dp, if (isHighlighted) SolarAccent else SolarLine, RoundedCornerShape(8.dp))
+            .then(if (enabled && onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -403,7 +435,7 @@ fun SpecialSignal(label: String, morse: String, modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = label, 
-                color = SolarInk,
+                color = if (isHighlighted) SolarAccent else SolarInk,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace,

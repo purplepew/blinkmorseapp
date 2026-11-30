@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun MainPanelScreen(
-    currentSymbols: String,
+    displayedSymbols: String,
     decodedText: String,
     faceDetectedState: Boolean?,
     isTest1Active: Boolean,
@@ -38,6 +38,9 @@ fun MainPanelScreen(
     holdFeedbackLabel: String = "",
     statusHint: String = "",
     showCameraPreview: Boolean = false,
+    touchInputEnabled: Boolean = false,
+    isClearConfirmArmed: Boolean = false,
+    onGridKeyTap: (token: String, morseCode: String) -> Unit = { _, _ -> },
     cameraView: @Composable () -> Unit = {},
     onNavigateToHelp: () -> Unit,
     onNavigateToMenu: () -> Unit,
@@ -294,9 +297,9 @@ fun MainPanelScreen(
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            if (currentSymbols.isNotEmpty()) {
+            if (displayedSymbols.isNotEmpty()) {
                 LargeMorseVisualizer(
-                    morseCode = currentSymbols,
+                    morseCode = displayedSymbols,
                     maxSymbols = 6,
                 )
             } else {
@@ -317,7 +320,13 @@ fun MainPanelScreen(
                 .fillMaxWidth()
                 .weight(0.65f),
         ) {
-            MorseCheatSheetGrid(selectedMode = keypadMode, onModeChange = onModeChange)
+            MorseCheatSheetGrid(
+                selectedMode = keypadMode,
+                onModeChange = onModeChange,
+                touchInputEnabled = touchInputEnabled,
+                isClearConfirmArmed = isClearConfirmArmed,
+                onKeyTap = onGridKeyTap,
+            )
         }
     }
 }
